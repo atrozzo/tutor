@@ -14,6 +14,7 @@ import {
   streamTutorReply,
 } from "@/lib/chat";
 import { loadEnv } from "@/lib/env";
+import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { hasQuizReady } from "@/lib/lessonMarkers";
 import { markQuizPending, startTopic } from "@/lib/progress";
 
@@ -21,6 +22,7 @@ const Body = z.union([
   z.object({ message: z.string().trim().min(1).max(MAX_MESSAGE_CHARS) }),
   z.object({ retry: z.literal(true) }),
   z.object({ start: z.literal(true) }),
+  z.object({ help: z.enum(HELP_KINDS as [HelpKind, ...HelpKind[]]) }),
 ]);
 
 /** One line of the response stream (newline-delimited JSON). */
@@ -32,9 +34,9 @@ export type ChatEvent =
   | { type: "error"; message: string };
 
 /**
- * POST /api/topics/:id/chat — send a message, retry the last unanswered one, or
- * start the lesson (empty conversation only), and stream the tutor's reply as
- * newline-delimited JSON events.
+ * POST /api/topics/:id/chat — send a message, press a help button, retry the
+ * last unanswered one, or start the lesson (empty conversation only), and stream
+ * the tutor's reply as newline-delimited JSON events.
  */
 export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]/chat">) {
   const user = await readSessionUser();
@@ -53,6 +55,10 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
   let userMessage: ReturnType<typeof appendMessage> | undefined;
   if ("message" in body.data) {
     userMessage = appendMessage(db(), user.id, topicId, "user", body.data.message);
+  } else if ("help" in body.data) {
+    // A help button: the server chooses the wording the tutor rules expect.
+    if (!lastMessage(db(), user.id, topicId)) return Response.json({ error: "Start the lesson first." }, { status: 409 });
+    userMessage = appendMessage(db(), user.id, topicId, "user", HELP_REQUESTS[body.data.help].message);
   } else if ("start" in body.data) {
     // The lesson intro: only for a brand-new conversation. The kick-off turn is hidden.
     if (lastMessage(db(), user.id, topicId)) return Response.json({ error: "The lesson has already started." }, { status: 409 });

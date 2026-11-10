@@ -84,6 +84,14 @@ export const MOCK_INTRO = ({ topic, objectives, student }) =>
 
 export const MOCK_QUIZ_READY = "Great work, you've covered every objective!\n\n- Key point one\n- Key point two\n\nYou're ready for the end-of-topic quiz.\n\n[[QUIZ_READY]]";
 
+/** Replies to the help-button sentences (src/lib/helpRequests.ts), one recognisable opening each. */
+export const MOCK_HELP_REPLIES = [
+  ["Can you explain that again", "Let me put it another way. Think of it like this… Does that make more sense?"],
+  ["Can you make that simpler", "In simple words: it's about how things change. Quick check: can you say it back in your own words?"],
+  ["Can you give me an example", "Here's an example, step by step:\n\n1. Start with what we know.\n2. Apply the rule.\n3. Check the result."],
+  ["Can I have a hint", "Hint: look again at the first step. What happens there? (I won't give the answer yet.)"],
+];
+
 export const MOCK_TUTOR_REPLY = (question) =>
   [
     `You asked: "${question.slice(0, 80)}".`,
@@ -108,8 +116,11 @@ function streamChatReply(res, body, raw, failures) {
     return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
   }
   const refusal = question.includes("TRIGGER_REFUSAL");
+  const help = MOCK_HELP_REPLIES.find(([start]) => question.startsWith(start));
   const reply = question.startsWith("[Lesson start]")
     ? MOCK_INTRO(lessonContext(body))
+    : help
+      ? help[1]
     : question.includes("TRIGGER_QUIZ_READY")
       ? MOCK_QUIZ_READY
       : MOCK_TUTOR_REPLY(question);

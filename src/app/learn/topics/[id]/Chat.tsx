@@ -5,10 +5,11 @@ import type { ChatEvent } from "@/app/api/topics/[id]/chat/route";
 import { Markdown } from "@/components/Markdown";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
+import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { stripMarkers } from "@/lib/lessonMarkers";
 
 type Msg = { id: number; role: "user" | "assistant"; content: string };
-type Body = { message: string } | { retry: true } | { start: true };
+type Body = { message: string } | { retry: true } | { start: true } | { help: HelpKind };
 
 const MAX_CHARS = 4000;
 
@@ -168,6 +169,21 @@ export function Chat({
           </p>
         </div>
       )}
+
+      <div role="group" aria-label="Ask for help" className="flex flex-wrap gap-2">
+        {HELP_KINDS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            onClick={() => talk({ help: kind })}
+            // Nothing to explain until the tutor has said something.
+            disabled={!hydrated || busy || !messages.some((m) => m.role === "assistant")}
+            className="rounded-full border border-blue-600/40 px-3.5 py-1.5 text-sm text-blue-800 dark:text-blue-300 hover:bg-blue-600/10 disabled:opacity-40"
+          >
+            {HELP_REQUESTS[kind].label}
+          </button>
+        ))}
+      </div>
 
       <form onSubmit={submit} className="space-y-2">
         <label htmlFor="chat-input" className="sr-only">
