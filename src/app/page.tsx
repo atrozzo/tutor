@@ -1,15 +1,25 @@
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { Loading, PageFrame } from "@/components/ui";
+import { db } from "@/db";
+import { accessRedirect, HOME_FOR_ROLE } from "@/lib/auth/access";
+import { hasAccounts } from "@/lib/auth/accounts";
+import { getSessionUser } from "@/lib/auth/dal";
+
+/** Entry point: send everyone to the right place (setup, login, or their home). */
 export default function Home() {
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <div className="max-w-md text-center space-y-3">
-        <h1 className="text-3xl font-semibold">AI Tutor</h1>
-        <p className="text-base opacity-80">
-          The app is running. Login and the learning path arrive in the next stories.
-        </p>
-        <p className="text-sm opacity-60">
-          Status: <a className="underline" href="/api/health">/api/health</a>
-        </p>
-      </div>
-    </main>
+    <PageFrame title="AI Tutor">
+      <Suspense fallback={<Loading />}>
+        <RouteByUser />
+      </Suspense>
+    </PageFrame>
   );
+}
+
+async function RouteByUser() {
+  const user = await getSessionUser();
+  const target = accessRedirect({ hasAccounts: hasAccounts(db()), user }) ?? HOME_FOR_ROLE[user!.role];
+  redirect(target);
+  return null;
 }

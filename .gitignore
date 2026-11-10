@@ -22,3 +22,8 @@ data/
 # misc
 .DS_Store
 *.log
+
+# e2e test data and reports
+.e2e-data/
+test-results/
+playwright-report/
