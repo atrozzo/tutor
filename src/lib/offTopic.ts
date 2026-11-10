@@ -36,10 +36,11 @@ export function offTopicStreak(messages: ChatMessage[]): number {
 
 /**
  * Whether the tutor model may see a message in its history or in a session
- * summary. Off-topic messages and the app's replies to them are left out, so an
- * off-topic request is never answered later either.
+ * summary. Flagged messages (off-topic, unsafe, well-being) and the app's fixed
+ * replies to them are left out, so such a request is never answered later either.
+ * A message not checked yet (waiting for a retry) stays in.
  */
 export function visibleToTutor(m: ChatMessage): boolean {
   if (m.role === "assistant") return !m.fromApp;
-  return m.guardVerdict !== "off_topic";
+  return !m.guardVerdict || m.guardVerdict === "on_topic";
 }
