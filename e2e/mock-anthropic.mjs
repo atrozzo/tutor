@@ -62,6 +62,28 @@ function lastUserText(body) {
   return typeof last.content === "string" ? last.content : last.content.map((c) => c.text ?? "").join("");
 }
 
+/** Topic and objectives from the tutor's system block (as the real model would see them). */
+function lessonContext(body) {
+  const sys = (Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : body.system) ?? "";
+  const topic = sys.match(/<topic>([^<]*)<\/topic>/)?.[1] ?? "this topic";
+  const objectives = (sys.match(/<objectives>\n([\s\S]*?)\n<\/objectives>/)?.[1] ?? "")
+    .split("\n")
+    .map((l) => l.replace(/^- /, "").trim())
+    .filter(Boolean);
+  const student = sys.match(/<student>([^,<]*)/)?.[1] ?? "there";
+  return { topic, objectives, student };
+}
+
+export const MOCK_INTRO = ({ topic, objectives, student }) =>
+  [
+    `Hi ${student}! Today we're learning **${topic}**.`,
+    "By the end you'll be able to:",
+    objectives.map((o, i) => `${i + 1}. ${o}`).join("\n"),
+    "Let's start with the first one. Quick check: what do you already know about it?",
+  ].join("\n\n");
+
+export const MOCK_QUIZ_READY = "Great work, you've covered every objective!\n\n- Key point one\n- Key point two\n\nYou're ready for the end-of-topic quiz.\n\n[[QUIZ_READY]]";
+
 export const MOCK_TUTOR_REPLY = (question) =>
   [
     `You asked: "${question.slice(0, 80)}".`,
@@ -86,7 +108,11 @@ function streamChatReply(res, body, raw, failures) {
     return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
   }
   const refusal = question.includes("TRIGGER_REFUSAL");
-  const reply = MOCK_TUTOR_REPLY(question);
+  const reply = question.startsWith("[Lesson start]")
+    ? MOCK_INTRO(lessonContext(body))
+    : question.includes("TRIGGER_QUIZ_READY")
+      ? MOCK_QUIZ_READY
+      : MOCK_TUTOR_REPLY(question);
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "request-id": "req_mock_stream" });
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`);
 

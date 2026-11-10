@@ -227,6 +227,8 @@ export const chatMessages = sqliteTable(
       .references(() => topics.id, { onDelete: "cascade" }),
     role: text("role", { enum: CHAT_ROLES }).notNull(),
     content: text("content").notNull(),
+    /** Kept in the history the tutor sees but not shown to the student (e.g. the lesson kick-off). */
+    hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),

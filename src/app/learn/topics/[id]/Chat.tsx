@@ -5,29 +5,46 @@ import type { ChatEvent } from "@/app/api/topics/[id]/chat/route";
 import { Markdown } from "@/components/Markdown";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
+import { stripMarkers } from "@/lib/lessonMarkers";
 
 type Msg = { id: number; role: "user" | "assistant"; content: string };
+type Body = { message: string } | { retry: true } | { start: true };
 
 const MAX_CHARS = 4000;
 
-export function Chat({ topicId, initialMessages }: { topicId: number; initialMessages: Msg[] }) {
+export function Chat({
+  topicId,
+  initialMessages,
+  conversationStarted,
+  initiallyUnanswered,
+  initiallyQuizReady,
+}: {
+  topicId: number;
+  /** Visible messages only (the hidden lesson kick-off is left out). */
+  initialMessages: Msg[];
+  /** Whether any message exists, hidden ones included. */
+  conversationStarted: boolean;
+  /** Whether the stored conversation ends with a question the tutor hasn't answered. */
+  initiallyUnanswered: boolean;
+  initiallyQuizReady: boolean;
+}) {
   const [messages, setMessages] = useState<Msg[]>(initialMessages);
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [unanswered, setUnanswered] = useState(initiallyUnanswered);
+  const [quizReady, setQuizReady] = useState(initiallyQuizReady);
   const hydrated = useHydrated();
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-
-  // A previous visit can end with an unanswered question (e.g. the connection dropped).
-  const unanswered = messages.length > 0 && messages[messages.length - 1].role === "user";
+  const started = useRef(conversationStarted);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, streaming, error]);
+  }, [messages, streaming, error, quizReady]);
 
-  async function talk(body: { message: string } | { retry: true }) {
+  async function talk(body: Body) {
     setBusy(true);
     setError(null);
     setStreaming("");
@@ -42,6 +59,7 @@ export function Chat({ topicId, initialMessages }: { topicId: number; initialMes
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "The tutor isn't available right now.");
       }
+      if (!("message" in body)) setUnanswered(true); // the kick-off or retried question is now waiting
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -57,12 +75,16 @@ export function Chat({ topicId, initialMessages }: { topicId: number; initialMes
           const event = JSON.parse(line) as ChatEvent;
           if (event.type === "user") {
             gotUserEcho = true;
+            setUnanswered(true);
             setMessages((m) => [...m, event.message]);
           } else if (event.type === "delta") {
             setStreaming((s) => (s ?? "") + event.text);
           } else if (event.type === "done") {
+            setUnanswered(false);
             setMessages((m) => [...m, event.message]);
             setStreaming(null);
+          } else if (event.type === "quiz_ready") {
+            setQuizReady(true);
           } else if (event.type === "error") {
             setError(event.message);
             setStreaming(null);
@@ -71,7 +93,6 @@ export function Chat({ topicId, initialMessages }: { topicId: number; initialMes
       }
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "Couldn't reach the tutor. Check the connection and try again.");
-      setStreaming(null);
       // The question never reached the server: give it back so nothing is lost.
       if ("message" in body && !gotUserEcho) setDraft(body.message);
     } finally {
@@ -80,6 +101,14 @@ export function Chat({ topicId, initialMessages }: { topicId: number; initialMes
       inputRef.current?.focus();
     }
   }
+
+  // A brand-new conversation starts with the tutor's introduction to the topic.
+  useEffect(() => {
+    if (!hydrated || started.current) return;
+    started.current = true;
+    void talk({ start: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
 
   function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -100,18 +129,20 @@ export function Chat({ topicId, initialMessages }: { topicId: number; initialMes
   return (
     <section aria-label="Chat with your tutor" className="space-y-4">
       <div className="space-y-3" role="log" aria-label="Conversation" aria-busy={busy}>
-        {messages.length === 0 && streaming === null && (
-          <p className="opacity-70">Say hello or ask a question about this topic to get started.</p>
-        )}
         {messages.map((m) => (
           <Bubble key={m.id} role={m.role} text={m.content} />
         ))}
-        {streaming !== null && <Bubble role="assistant" text={streaming || "…"} live />}
+        {streaming !== null && <Bubble role="assistant" text={streaming} live />}
         {error && (
           <div role="alert" className="space-y-2 rounded-xl bg-red-500/10 px-4 py-3 text-red-800 dark:text-red-300">
             <p>{error}</p>
-            {(unanswered || messages[messages.length - 1]?.role === "user") && (
-              <button type="button" className="rounded-md border border-current px-3 py-1.5 text-sm" onClick={() => talk({ retry: true })} disabled={busy}>
+            {unanswered && (
+              <button
+                type="button"
+                className="rounded-md border border-current px-3 py-1.5 text-sm"
+                onClick={() => talk({ retry: true })}
+                disabled={busy}
+              >
                 Retry
               </button>
             )}
@@ -128,6 +159,16 @@ export function Chat({ topicId, initialMessages }: { topicId: number; initialMes
         <div ref={endRef} />
       </div>
 
+      {quizReady && (
+        <div role="region" aria-label="Quiz" className="space-y-2 rounded-xl border-2 border-green-600 bg-green-500/10 px-4 py-4">
+          <p className="text-lg font-semibold">You&apos;re ready for the quiz!</p>
+          <p className="text-sm opacity-80">
+            You&apos;ve covered every objective of this topic. The end-of-topic quiz opens here in the next update; you can keep
+            asking the tutor questions in the meantime.
+          </p>
+        </div>
+      )}
+
       <form onSubmit={submit} className="space-y-2">
         <label htmlFor="chat-input" className="sr-only">
           Your message
@@ -140,7 +181,7 @@ export function Chat({ topicId, initialMessages }: { topicId: number; initialMes
           onKeyDown={onKeyDown}
           rows={2}
           maxLength={MAX_CHARS}
-          placeholder="Ask your tutor…  (Enter to send, Shift+Enter for a new line)"
+          placeholder="Answer or ask your tutor…  (Enter to send, Shift+Enter for a new line)"
           disabled={!hydrated}
           className={inputClass + " resize-y"}
         />
@@ -164,9 +205,10 @@ function Bubble({ role, text, live }: { role: "user" | "assistant"; text: string
       </div>
     );
   }
+  const shown = stripMarkers(text, live);
   return (
     <div className="max-w-full rounded-2xl rounded-bl-sm bg-black/5 dark:bg-white/10 px-4 py-3" data-role="assistant" data-streaming={live ? "true" : undefined}>
-      <Markdown text={text} />
+      {shown ? <Markdown text={shown} /> : <span className="opacity-60">…</span>}
     </div>
   );
 }

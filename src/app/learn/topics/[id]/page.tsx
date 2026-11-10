@@ -7,7 +7,7 @@ import { buttonClass, Loading, PageFrame } from "@/components/ui";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth/dal";
 import { listChat } from "@/lib/chat";
-import { getStudentTopic } from "@/lib/progress";
+import { getStudentTopic, type PathStatus } from "@/lib/progress";
 import { Chat } from "./Chat";
 
 /** A topic's overview. The tutor conversation (S09) and the quiz (S15) plug in here. */
@@ -61,11 +61,23 @@ async function TopicOverview({ params }: { params: Promise<{ id: string }> }) {
           </button>
         </form>
       ) : (
-        <Chat
-          topicId={topic.id}
-          initialMessages={listChat(db(), user.id, topic.id).map((m) => ({ id: m.id, role: m.role, content: m.content }))}
-        />
+        <TopicChat studentId={user.id} topicId={topic.id} status={topic.status} />
       )}
     </div>
+  );
+}
+
+/** The tutor chat, with the stored conversation (hidden kick-off left out of the display). */
+function TopicChat({ studentId, topicId, status }: { studentId: number; topicId: number; status: PathStatus }) {
+  const history = listChat(db(), studentId, topicId);
+  const last = history[history.length - 1];
+  return (
+    <Chat
+      topicId={topicId}
+      initialMessages={history.filter((m) => !m.hidden).map((m) => ({ id: m.id, role: m.role, content: m.content }))}
+      conversationStarted={history.length > 0}
+      initiallyUnanswered={last?.role === "user"}
+      initiallyQuizReady={status === "quiz_pending" || status === "passed"}
+    />
   );
 }

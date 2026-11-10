@@ -53,6 +53,9 @@ test.beforeAll(async ({ browser }) => {
   await page.getByRole("list", { name: "Topics" }).getByRole("link").first().click();
   await page.getByRole("button", { name: "Start this topic" }).click();
   await expect(page.getByLabel("Your message")).toBeVisible();
+  // Starting a topic makes the tutor introduce it (S09); let that finish first.
+  await expect(page.getByRole("log", { name: "Conversation" }).locator('[data-role="assistant"]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator('[data-streaming="true"]')).toHaveCount(0);
   topicUrl = new URL(page.url()).pathname;
   await page.close();
 });
@@ -98,7 +101,7 @@ test("Markdown, tables and maths render properly", async ({ page }) => {
 test("the conversation is kept when the page is reopened", async ({ page }) => {
   await openTopicAsLuca(page);
   await expect(conversation(page).locator('[data-role="user"]')).toHaveCount(1);
-  await expect(conversation(page).locator('[data-role="assistant"]')).toHaveCount(1);
+  await expect(conversation(page).locator('[data-role="assistant"]')).toHaveCount(2); // intro + answer
 });
 
 test("an AI failure shows a friendly message, and Retry answers the same question", async ({ page }) => {
