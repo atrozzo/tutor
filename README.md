@@ -80,6 +80,17 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - On startup, any file still marked as pending (for example after a restart mid-way) is read again.
 - The parent can **preview** the extracted text at `/admin/documents/:id`.
 
+## Topics (AI breakdown)
+
+- On a subject's **Manage topics** page, **Generate topics** sends the readable material to Claude (`TUTOR_MODEL`, default `claude-sonnet-5-5`), which returns an **ordered list of topics**, each with **2–6 learning objectives** and the parts of the material it comes from.
+- The material is shown to the model as numbered blocks (`[d<doc>:b<n>]`), and the model answers with block ranges. Each topic's source text is cut exactly from those blocks and stored with the topic, so the tutor (S09) teaches from it.
+- The call uses **structured outputs** (`client.beta.messages.parse` with a Zod schema), **effort `medium`**, and the **server-side refusal fallback** (`fallbacks: "default"`), so a wrongly declined request (for example biology content) is retried on a suitable model. Tokens used are logged in `ai_usage`.
+- New topics are **drafts**. Students only see **published** topics. The parent can edit, reorder, merge, delete and add topics, then click **Publish**.
+- **Regenerate** asks for confirmation. It replaces drafts and **archives** published topics, so progress on them is kept, until the new ones are published.
+- Generation runs in the background, and the page updates by itself. Without `ANTHROPIC_API_KEY`, the page explains how to set it up.
+
+**Tests and AI:** unit and browser tests never call the real API. `e2e/mock-anthropic.mjs` is a local stand-in for the Messages API, and the app is pointed at it with `ANTHROPIC_BASE_URL`. The real SDK still builds the requests and parses the responses.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

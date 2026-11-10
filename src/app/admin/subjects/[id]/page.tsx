@@ -7,6 +7,7 @@ import { listLoginProfiles } from "@/lib/auth/accounts";
 import { requireUser } from "@/lib/auth/dal";
 import { listDocuments } from "@/lib/documents";
 import { getSubject } from "@/lib/subjects";
+import { listWorkingTopics } from "@/lib/topics/service";
 import { DocumentList } from "./DocumentList";
 import { EditSubjectForm } from "./EditSubjectForm";
 import { UploadDocuments } from "./UploadDocuments";
@@ -28,6 +29,9 @@ async function EditSubject({ params }: { params: Promise<{ id: string }> }) {
   if (!subject) notFound();
   const student = listLoginProfiles(db()).find((p) => p.id === subject.studentId);
   const documents = listDocuments(db(), subject.id);
+  const working = listWorkingTopics(db(), subject.id);
+  const topicCount = working.length;
+  const draftCount = working.filter((t) => t.status === "draft").length;
 
   return (
     <div className="space-y-10">
@@ -47,6 +51,20 @@ async function EditSubject({ params }: { params: Promise<{ id: string }> }) {
         </div>
         <DocumentList documents={documents} />
         <UploadDocuments subjectId={subject.id} />
+      </section>
+
+      <section aria-labelledby="topics" className="space-y-3">
+        <h2 id="topics" className="text-xl font-semibold">
+          Topics
+        </h2>
+        <p className="opacity-75">
+          {topicCount === 0
+            ? "No topics yet. The AI can plan them from the material above."
+            : `${topicCount} topic${topicCount === 1 ? "" : "s"} (${draftCount} draft).`}
+        </p>
+        <Link href={`/admin/subjects/${subject.id}/topics`} className="inline-block underline">
+          Manage topics →
+        </Link>
       </section>
 
       <section aria-labelledby="details" className="space-y-4">

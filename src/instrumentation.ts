@@ -10,6 +10,9 @@ export async function register() {
     initStorage();
     console.log("[tutor] storage ready, migrations applied");
 
+    const { resetInterruptedGenerations } = await import("./lib/topics/service");
+    resetInterruptedGenerations(db());
+
     const { dataPaths } = await import("./lib/env");
     const { extractPending } = await import("./lib/extraction");
     extractPending(db(), dataPaths().uploadsDir)

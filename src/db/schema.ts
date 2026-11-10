@@ -1,6 +1,15 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { DOCUMENT_KINDS, EXTRACTION_STATUSES, SECRET_KINDS, SUBJECT_CYCLES, SUBJECT_LEVELS, USER_ROLES } from "./enums";
+import {
+  DOCUMENT_KINDS,
+  EXTRACTION_STATUSES,
+  SECRET_KINDS,
+  SUBJECT_CYCLES,
+  SUBJECT_LEVELS,
+  TOPIC_GEN_STATUSES,
+  TOPIC_STATUSES,
+  USER_ROLES,
+} from "./enums";
 
 export * from "./enums";
 
@@ -70,6 +79,10 @@ export const subjects = sqliteTable(
     notes: text("notes"),
     /** Archived subjects are hidden from the student but kept with their history. */
     archivedAt: integer("archived_at", { mode: "timestamp" }),
+    /** AI topic breakdown state (S06). */
+    topicGenStatus: text("topic_gen_status", { enum: TOPIC_GEN_STATUSES }).notNull().default("idle"),
+    topicGenError: text("topic_gen_error"),
+    topicsGeneratedAt: integer("topics_generated_at", { mode: "timestamp" }),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -119,4 +132,51 @@ export const documentTexts = sqliteTable("document_texts", {
     .primaryKey()
     .references(() => documents.id, { onDelete: "cascade" }),
   text: text("text").notNull(),
+});
+
+/** Where a topic's material comes from: a range of numbered text blocks in one document. */
+export type TopicSourceRef = { documentId: number; fromBlock: number; toBlock: number };
+
+/**
+ * A study section of a subject. Each gets its own quiz (S15). Students see only
+ * published topics; archived ones are hidden but kept, with any progress.
+ */
+export const topics = sqliteTable(
+  "topics",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    subjectId: integer("subject_id")
+      .notNull()
+      .references(() => subjects.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    objectives: text("objectives", { mode: "json" }).$type<string[]>().notNull(),
+    sourceRefs: text("source_refs", { mode: "json" }).$type<TopicSourceRef[]>().notNull(),
+    /** The material for this topic, cut from the documents; the tutor teaches from it. */
+    sourceText: text("source_text").notNull(),
+    status: text("status", { enum: TOPIC_STATUSES }).notNull().default("draft"),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    publishedAt: integer("published_at", { mode: "timestamp" }),
+  },
+  (t) => [index("topics_subject_idx").on(t.subjectId, t.status, t.position)],
+);
+
+export type Topic = typeof topics.$inferSelect;
+
+/** One row per Claude API call: tokens used, for cost tracking (S27). */
+export const aiUsage = sqliteTable("ai_usage", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  feature: text("feature").notNull(),
+  model: text("model").notNull(),
+  inputTokens: integer("input_tokens").notNull(),
+  outputTokens: integer("output_tokens").notNull(),
+  cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+  subjectId: integer("subject_id"),
+  studentId: integer("student_id"),
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`),
 });
