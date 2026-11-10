@@ -1,0 +1,20 @@
+services:
+  tutor:
+    build: .
+    image: tutor:latest
+    container_name: tutor
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - tutor-db:/data/db
+      - tutor-uploads:/data/uploads
+
+volumes:
+  tutor-db:
+  tutor-uploads:
