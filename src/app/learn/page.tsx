@@ -4,6 +4,7 @@ import { Loading, PageFrame } from "@/components/ui";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth/dal";
 import { listActiveSubjectsForStudent } from "@/lib/subjects";
+import { publishedTopicCounts } from "@/lib/topics/service";
 
 /** Student home: their own active subjects. Topics and the learning path arrive in S07. */
 export default function LearnPage() {
@@ -20,6 +21,7 @@ async function StudentHome() {
   const user = await requireUser("student");
   // Always scoped to the signed-in student: never take a student id from the request.
   const subjects = listActiveSubjectsForStudent(db(), user.id);
+  const topicCounts = publishedTopicCounts(db(), user.id);
 
   return (
     <div className="space-y-6">
@@ -44,6 +46,11 @@ async function StudentHome() {
                 <p className="text-lg font-medium">{s.name}</p>
                 <p className="text-sm opacity-70">
                   {s.cycle} · {s.level}
+                </p>
+                <p className="mt-1 text-sm">
+                  {(topicCounts.get(s.id) ?? 0) === 0
+                    ? "Topics coming soon"
+                    : `${topicCounts.get(s.id)} topic${topicCounts.get(s.id) === 1 ? "" : "s"}`}
                 </p>
               </li>
             ))}

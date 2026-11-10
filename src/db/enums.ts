@@ -29,3 +29,11 @@ export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const UPLOAD_EXTENSIONS = [".pdf", ".docx", ".txt", ".md"] as const;
 export const UNSUPPORTED_UPLOAD_MESSAGE =
   "Only PDF, Word (.docx), text (.txt) and Markdown (.md) files can be uploaded.";
+
+/** Topic lifecycle: students only ever see published topics (story S06). */
+export const TOPIC_STATUSES = ["draft", "published", "archived"] as const;
+export type TopicStatus = (typeof TOPIC_STATUSES)[number];
+
+/** State of the AI topic breakdown for a subject. */
+export const TOPIC_GEN_STATUSES = ["idle", "running", "failed"] as const;
+export type TopicGenStatus = (typeof TOPIC_GEN_STATUSES)[number];

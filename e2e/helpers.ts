@@ -65,3 +65,8 @@ export async function chooseFiles(page: Page, files: Parameters<Page["setInputFi
   await expect(input).toBeEnabled();
   await input.setInputFiles(files);
 }
+
+/** Log out from any page (not every page has a Log out button). */
+export async function logOutViaRequest(page: Page) {
+  await page.request.post("/logout", { maxRedirects: 0 });
+}
