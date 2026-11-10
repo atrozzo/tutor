@@ -81,7 +81,8 @@ test("the parent deletes a file", async ({ page }) => {
   await expect(fileList(page).getByRole("listitem")).toHaveCount(2);
 
   await page.goto("/admin");
-  await expect(page.getByRole("region", { name: LUCA.name }).getByText("Junior Cycle · Common · 2 files")).toBeVisible();
+  const history = page.getByRole("region", { name: LUCA.name }).getByRole("listitem").filter({ hasText: "History" });
+  await expect(history).toContainText("Junior Cycle · Common · 2 files");
 });
 
 test("students and signed-out visitors can't upload", async ({ page, request }) => {

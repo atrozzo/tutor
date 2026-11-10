@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import {
   DOCUMENT_KINDS,
   EXTRACTION_STATUSES,
+  PROGRESS_STATUSES,
   SECRET_KINDS,
   SUBJECT_CYCLES,
   SUBJECT_LEVELS,
@@ -180,3 +181,30 @@ export const aiUsage = sqliteTable("ai_usage", {
     .notNull()
     .default(sql`(unixepoch())`),
 });
+
+/**
+ * One student's progress on one topic. Written by the lesson (S09) and the quiz
+ * (S15); read by the learning path (S07) and the parent dashboard (S23).
+ * Rows survive the topic being archived, so progress is never lost.
+ */
+export const topicProgress = sqliteTable(
+  "topic_progress",
+  {
+    studentId: integer("student_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: integer("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    status: text("status", { enum: PROGRESS_STATUSES }).notNull(),
+    /** Best quiz score in percent (0-100), null until a quiz is taken. */
+    bestScore: integer("best_score"),
+    quizAttempts: integer("quiz_attempts").notNull().default(0),
+    startedAt: integer("started_at", { mode: "timestamp" }).notNull(),
+    lastActivityAt: integer("last_activity_at", { mode: "timestamp" }).notNull(),
+    passedAt: integer("passed_at", { mode: "timestamp" }),
+  },
+  (t) => [primaryKey({ columns: [t.studentId, t.topicId] }), index("progress_activity_idx").on(t.studentId, t.lastActivityAt)],
+);
+
+export type TopicProgress = typeof topicProgress.$inferSelect;
