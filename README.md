@@ -114,6 +114,12 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - **Quiz offer**: when every objective is covered, the tutor sums up and ends its message with `[[QUIZ_READY]]`. The server marks the topic **Quiz pending** (S07), the marker is never shown (even mid-stream), and a "You're ready for the quiz!" card appears. The quiz itself arrives in S15.
 - The tests can only check the mechanics (intro, objectives, marker, status) against the stand-in API. How well the real model follows the teaching rules needs the real API and the eval sets (S26).
 
+## Help any time
+
+- Under the chat are four help buttons: **Explain again**, **Simpler please**, **Give me an example**, **Hint**. Each sends `{ help: kind }`, and the server turns it into a fixed sentence (`src/lib/helpRequests.ts`) that is stored as the student's message, so reopened conversations read naturally.
+- The tutor rules say how to answer each one: a different angle, simpler words, a worked example, or **one small hint at a time**, giving the full solution only after hints and an attempt, or when asked outright. Then check understanding and carry on with the lesson.
+- The buttons are enabled once the tutor has said something to explain. Free questions can be typed at any time, including mid-lesson.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

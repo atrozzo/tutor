@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createMockAnthropic, MOCK_TUTOR_REPLY } from "../../e2e/mock-anthropic.mjs";
+import { HELP_KINDS, HELP_REQUESTS } from "./helpRequests";
 import { QUIZ_READY_MARKER } from "./lessonMarkers";
 import { testDb } from "@/test/db";
 import { createInitialAccounts } from "./auth/accounts";
@@ -188,5 +189,19 @@ describe("lesson flow (S09)", () => {
     });
     expect(reply.text).toContain("Hi Luca!");
     expect(reply.text).toContain("1. Define kinetic energy\n2. Use E = ½mv²");
+  });
+});
+
+describe("help requests (S10)", () => {
+  it("offers the four help buttons with distinct sentences", () => {
+    expect(HELP_KINDS.map((k) => HELP_REQUESTS[k].label)).toEqual(["Explain again", "Simpler please", "Give me an example", "Hint"]);
+    expect(new Set(HELP_KINDS.map((k) => HELP_REQUESTS[k].message)).size).toBe(4);
+  });
+
+  it("the tutor rules say how to answer each help sentence, with hints before solutions", () => {
+    for (const k of HELP_KINDS) expect(TUTOR_RULES).toContain(`"${HELP_REQUESTS[k].message}"`);
+    expect(TUTOR_RULES).toContain("give one small hint towards the question or problem being worked on, not the answer");
+    expect(TUTOR_RULES).toContain("Only give the full solution after they've had hints and tried");
+    expect(TUTOR_RULES).toContain("The student can ask questions at any time");
   });
 });

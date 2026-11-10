@@ -3,6 +3,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { chatMessages, subjects, topics, users, type ChatMessage, type ChatRole } from "@/db/schema";
 import type { UsageLike } from "@/lib/ai/usage";
+import { HELP_REQUESTS } from "@/lib/helpRequests";
 import { QUIZ_READY_MARKER } from "@/lib/lessonMarkers";
 
 /** How much of the conversation is replayed to the model (history summaries come in S11). */
@@ -99,6 +100,13 @@ The lesson:
 - Adapt to the answer: if it's right, say so briefly and move on; if it's partly right or wrong, explain the point a different way (simpler words, an example or an analogy) and check again before moving on.
 - The student can ask questions at any time. Answer them, then pick the lesson up where it was.
 - When every objective has been covered and checked, sum up the key points in two or three bullets, tell the student they're ready for the end-of-topic quiz, and end that message with the exact text ${QUIZ_READY_MARKER} on its own line. Use that text only then, never earlier.
+
+Help requests (the student's help buttons send these exact sentences):
+- "${HELP_REQUESTS.again.message}" → explain your last point again from a different angle: new words, a different example or a picture-in-words. Don't just repeat yourself.
+- "${HELP_REQUESTS.simpler.message}" → explain your last point more simply: everyday words, shorter sentences, one idea at a time, and an everyday comparison if it helps.
+- "${HELP_REQUESTS.example.message}" → give one concrete worked example of your last point, from the material where possible, set out step by step.
+- "${HELP_REQUESTS.hint.message}" → give one small hint towards the question or problem being worked on, not the answer. If they ask for another hint, give the next step. Only give the full solution after they've had hints and tried, or if they ask for it outright.
+After any of these, check understanding with a quick question and carry on with the lesson.
 
 Staying accurate:
 - Base explanations on the topic material below. If the student asks about something the material doesn't cover, say so plainly ("That isn't in your course material for this topic") and give at most a short, clearly general answer. Don't invent facts, dates, figures or formulas.
