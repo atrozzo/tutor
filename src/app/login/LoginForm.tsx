@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { loginAction, type LoginState } from "@/app/actions/auth";
 import { buttonClass, inputClass } from "@/components/ui";
+import { useHydrated } from "@/components/useHydrated";
 import type { LoginProfile } from "@/lib/auth/accounts";
 
 const initialState: LoginState = {};
@@ -11,6 +12,7 @@ export function LoginForm({ profiles }: { profiles: LoginProfile[] }) {
   const [state, formAction, pending] = useActionState(loginAction, initialState);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selected = profiles.find((p) => p.id === selectedId);
+  const hydrated = useHydrated();
 
   return (
     <div className="space-y-6">
@@ -20,6 +22,7 @@ export function LoginForm({ profiles }: { profiles: LoginProfile[] }) {
             <button
               type="button"
               onClick={() => setSelectedId(p.id)}
+              disabled={!hydrated}
               aria-pressed={selectedId === p.id}
               className={
                 "w-full rounded-xl border px-4 py-5 text-left text-lg font-medium transition " +
