@@ -4,6 +4,7 @@ import {
   CHAT_ROLES,
   DOCUMENT_KINDS,
   EXTRACTION_STATUSES,
+  GUARD_VERDICTS,
   PROGRESS_STATUSES,
   SECRET_KINDS,
   SUBJECT_CYCLES,
@@ -255,6 +256,11 @@ export const chatMessages = sqliteTable(
     content: text("content").notNull(),
     /** Kept in the history the tutor sees but not shown to the student (e.g. the lesson kick-off). */
     hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+    /** The on-topic check of a student message (S12); null until checked. */
+    guardVerdict: text("guard_verdict", { enum: GUARD_VERDICTS }),
+    guardReason: text("guard_reason"),
+    /** How long the check took, in milliseconds (target: under 1 s on average). */
+    guardMs: integer("guard_ms"),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),

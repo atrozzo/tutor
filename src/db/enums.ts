@@ -45,3 +45,7 @@ export type ProgressStatus = (typeof PROGRESS_STATUSES)[number];
 /** Who wrote a chat message (S08). */
 export const CHAT_ROLES = ["user", "assistant"] as const;
 export type ChatRole = (typeof CHAT_ROLES)[number];
+
+/** The on-topic check's verdict on a student message (S12). */
+export const GUARD_VERDICTS = ["on_topic", "off_topic", "unsafe", "wellbeing"] as const;
+export type GuardVerdict = (typeof GUARD_VERDICTS)[number];

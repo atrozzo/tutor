@@ -166,7 +166,8 @@ describe("migration 0009", () => {
       const journalFile = path.join(partial, "meta", "_journal.json");
       const journal = JSON.parse(fs.readFileSync(journalFile, "utf8"));
       const full = structuredClone(journal);
-      journal.entries = journal.entries.filter((e: { tag: string }) => !e.tag.startsWith("0009"));
+      // Stop at 0008: drop 0009 and every later migration (Drizzle applies by order/timestamp).
+      journal.entries = journal.entries.filter((e: { idx: number }) => e.idx < 9);
       fs.writeFileSync(journalFile, JSON.stringify(journal));
 
       const db = openDb(path.join(dir, "old.sqlite"));
