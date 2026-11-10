@@ -102,6 +102,18 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - Replies render as **Markdown** with tables and **KaTeX** maths (`$…$` inline, `$$…$$` display; a one-line `$$…$$` is turned into display maths). Raw HTML is never rendered.
 - **Enter** sends and **Shift+Enter** adds a line. Errors show a friendly message with **Retry**, which answers the same stored question again without duplicating it. A declined request becomes a normal reply that steers back to the topic.
 
+## The lesson
+
+- **Starting a topic** opens the chat, and the tutor speaks first. The page sends `{ start: true }`, the server stores a **hidden kick-off turn** (`[Lesson start] …`; the history stays append-only and starts with the student, as the API requires), and the tutor replies with a short intro, the **numbered objectives**, and a first check question. It happens once per conversation (a second start gets a 409).
+- **The lesson rules** (`TUTOR_RULES` in `src/lib/chat.ts`):
+  - teach the objectives **in order** from the topic material, at the student's year, cycle and level
+  - ask a **quick check question** after each chunk
+  - **adapt**: move on when the answer is right, explain differently when it's wrong
+  - answer the student's own questions at any time
+  - say plainly when something **isn't in the course material** instead of inventing it
+- **Quiz offer**: when every objective is covered, the tutor sums up and ends its message with `[[QUIZ_READY]]`. The server marks the topic **Quiz pending** (S07), the marker is never shown (even mid-stream), and a "You're ready for the quiz!" card appears. The quiz itself arrives in S15.
+- The tests can only check the mechanics (intro, objectives, marker, status) against the stand-in API. How well the real model follows the teaching rules needs the real API and the eval sets (S26).
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

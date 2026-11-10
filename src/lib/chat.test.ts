@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createMockAnthropic, MOCK_TUTOR_REPLY } from "../../e2e/mock-anthropic.mjs";
+import { QUIZ_READY_MARKER } from "./lessonMarkers";
 import { testDb } from "@/test/db";
 import { createInitialAccounts } from "./auth/accounts";
 import {
@@ -9,6 +10,7 @@ import {
   historyToMessages,
   HISTORY_LIMIT,
   lastMessage,
+  LESSON_KICKOFF,
   listChat,
   REFUSAL_REPLY,
   streamTutorReply,
@@ -73,7 +75,7 @@ describe("history", () => {
   });
 
   it("replays recent turns as plain text, always starting with the student", () => {
-    const mk = (id: number, role: "user" | "assistant") => ({ id, role, content: `${role}${id}`, studentId: 1, topicId: 1, createdAt: new Date() });
+    const mk = (id: number, role: "user" | "assistant") => ({ id, role, content: `${role}${id}`, studentId: 1, topicId: 1, createdAt: new Date(), hidden: false });
     const long = Array.from({ length: HISTORY_LIMIT + 5 }, (_, i) => mk(i, i % 2 === 0 ? "user" : "assistant"));
     const msgs = historyToMessages(long);
     expect(msgs.length).toBeLessThanOrEqual(HISTORY_LIMIT);
@@ -150,5 +152,41 @@ describe("streamTutorReply (against a stand-in for the Claude API)", () => {
         onText: () => {},
       }),
     ).rejects.toBeInstanceOf(Anthropic.InternalServerError);
+  });
+});
+
+describe("lesson flow (S09)", () => {
+  it("the tutor rules describe the lesson: intro, objectives in order, checks, adapting, quiz, staying accurate", () => {
+    for (const phrase of [
+      "[Lesson start]",
+      "list the learning objectives as a numbered list",
+      "Teach the objectives in order",
+      "ask one quick check question",
+      "explain the point a different way",
+      "ready for the end-of-topic quiz",
+      QUIZ_READY_MARKER,
+      "That isn't in your course material for this topic",
+      "Don't invent facts",
+      "at the level of the student's year, cycle and subject level",
+    ]) {
+      expect(TUTOR_RULES).toContain(phrase);
+    }
+    expect(TUTOR_RULES).toContain("Never use \\( \\) or \\[ \\].");
+  });
+
+  it("the hidden kick-off is stored but marked hidden, and the intro uses the topic's objectives", async () => {
+    const { db, luca, topic } = await setup();
+    const kickoff = appendMessage(db, luca.id, topic.id, "user", LESSON_KICKOFF, { hidden: true });
+    expect(kickoff.hidden).toBe(true);
+    expect(appendMessage(db, luca.id, topic.id, "user", "visible").hidden).toBe(false);
+
+    const reply = await streamTutorReply(client, {
+      model: "m",
+      context: getTutorContext(db, luca.id, topic.id)!,
+      history: [kickoff],
+      onText: () => {},
+    });
+    expect(reply.text).toContain("Hi Luca!");
+    expect(reply.text).toContain("1. Define kinetic energy\n2. Use E = ½mv²");
   });
 });
