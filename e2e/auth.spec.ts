@@ -46,8 +46,8 @@ test("setup creates the parent and two students and signs the parent in", async 
   await page.getByRole("button", { name: "Create accounts" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByText(`Signed in as ${PARENT.name}`)).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: LUCA.name })).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: SOFIA.name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: LUCA.name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: SOFIA.name })).toBeVisible();
 
   // The session cookie is httpOnly and lasts about 30 days.
   const cookie = (await page.context().cookies()).find((c) => c.name === "tutor_session");

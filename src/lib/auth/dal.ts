@@ -56,11 +56,3 @@ export async function setSessionCookie(token: string, expiresAt: Date): Promise<
     expires: expiresAt,
   });
 }
-
-export async function readSessionToken(): Promise<string | undefined> {
-  return (await cookies()).get(SESSION_COOKIE)?.value;
-}
-
-export async function clearSessionCookie(): Promise<void> {
-  (await cookies()).delete(SESSION_COOKIE);
-}

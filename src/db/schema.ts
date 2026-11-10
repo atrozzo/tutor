@@ -1,5 +1,8 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { SECRET_KINDS, SUBJECT_CYCLES, SUBJECT_LEVELS, USER_ROLES } from "./enums";
+
+export * from "./enums";
 
 /**
  * Key/value application settings (e.g. cost cap overrides set from the admin UI).
@@ -12,11 +15,6 @@ export const appSettings = sqliteTable("app_settings", {
     .default(sql`(unixepoch())`),
 });
 
-export const USER_ROLES = ["parent", "student"] as const;
-export type UserRole = (typeof USER_ROLES)[number];
-
-export const SECRET_KINDS = ["password", "pin"] as const;
-export type SecretKind = (typeof SECRET_KINDS)[number];
 
 /** People who can sign in: one parent (admin) and the students. */
 export const users = sqliteTable("users", {
@@ -56,3 +54,27 @@ export const sessions = sqliteTable(
 );
 
 export type User = typeof users.$inferSelect;
+
+/** A subject a parent sets up for one student (e.g. "Maths", Leaving Cert, Higher). */
+export const subjects = sqliteTable(
+  "subjects",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    studentId: integer("student_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    cycle: text("cycle", { enum: SUBJECT_CYCLES }).notNull(),
+    level: text("level", { enum: SUBJECT_LEVELS }).notNull(),
+    /** Optional guidance passed to the tutor (e.g. "focus on exam technique"). */
+    notes: text("notes"),
+    /** Archived subjects are hidden from the student but kept with their history. */
+    archivedAt: integer("archived_at", { mode: "timestamp" }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [index("subjects_student_idx").on(t.studentId)],
+);
+
+export type Subject = typeof subjects.$inferSelect;
