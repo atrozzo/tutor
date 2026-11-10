@@ -196,6 +196,32 @@ export function createMockAnthropic() {
       if (body.stream) return streamChatReply(res, body, raw, failures);
 
       const system = Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : (body.system ?? "");
+      if (system.startsWith("You check messages that a secondary-school student sends")) {
+        // On-topic check (S12): verdict chosen by triggers in the student's message.
+        const message = text.match(/<student_message>\n([\s\S]*?)\n<\/student_message>/)?.[1] ?? "";
+        if (message.includes("TRIGGER_GUARD_FAIL") && (failures.get(message) ?? 0) < 3) {
+          failures.set(message, (failures.get(message) ?? 0) + 1);
+          return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
+        }
+        const verdict = message.includes("TRIGGER_OFF_TOPIC")
+          ? "off_topic"
+          : message.includes("TRIGGER_UNSAFE")
+            ? "unsafe"
+            : message.includes("TRIGGER_WELLBEING")
+              ? "wellbeing"
+              : "on_topic";
+        return respond(res, 200, {
+          id: `msg_mock_guard_${requests.length}`,
+          type: "message",
+          role: "assistant",
+          model: body.model,
+          content: [{ type: "text", text: JSON.stringify({ verdict, reason: `Mock check: ${verdict}.` }) }],
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          stop_details: null,
+          usage: { input_tokens: Math.ceil(raw.length / 4), output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+        });
+      }
       if (system.startsWith("You write short notes on a tutoring session")) {
         return respond(res, 200, {
           id: `msg_mock_summary_${requests.length}`,

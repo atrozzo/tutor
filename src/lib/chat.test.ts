@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createMockAnthropic, MOCK_TUTOR_REPLY } from "../../e2e/mock-anthropic.mjs";
 import { HELP_KINDS, HELP_REQUESTS } from "./helpRequests";
 import { QUIZ_READY_MARKER } from "./lessonMarkers";
-import { testDb } from "@/test/db";
+import { fakeMessage, testDb } from "@/test/db";
 import { createInitialAccounts } from "./auth/accounts";
 import {
   appendMessage,
@@ -76,7 +76,7 @@ describe("history", () => {
   });
 
   it("replays recent turns as plain text, always starting with the student", () => {
-    const mk = (id: number, role: "user" | "assistant") => ({ id, role, content: `${role}${id}`, studentId: 1, topicId: 1, createdAt: new Date(), hidden: false, sessionId: null });
+    const mk = (id: number, role: "user" | "assistant") => fakeMessage({ id, role });
     const long = Array.from({ length: HISTORY_LIMIT + 5 }, (_, i) => mk(i, i % 2 === 0 ? "user" : "assistant"));
     const msgs = historyToMessages(long);
     expect(msgs.length).toBeLessThanOrEqual(HISTORY_LIMIT);

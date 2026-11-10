@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "@/db";
-import { describeAiError, getAnthropic } from "@/lib/ai/client";
+import { AiNotConfiguredError, describeAiError, getAnthropic } from "@/lib/ai/client";
 import { logUsage } from "@/lib/ai/usage";
 import { readSessionUser } from "@/lib/auth/dal";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/lib/chat";
 import { earlierSummaries, needsRollover, openSession, rollOver, sessionMessages } from "@/lib/chatSessions";
 import { loadEnv } from "@/lib/env";
+import { classifyMessage, GuardUnavailableError, recentForGuard, recordVerdict, SERVER_WRITTEN } from "@/lib/guard";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { hasQuizReady } from "@/lib/lessonMarkers";
 import { markQuizPending, startTopic } from "@/lib/progress";
@@ -70,13 +71,19 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
     // A help button: the server chooses the wording the tutor rules expect.
     const text = "message" in body.data ? body.data.message : HELP_REQUESTS[body.data.help].message;
     userMessage = appendMessage(db(), user.id, topicId, "user", text, { sessionId: session.id });
+    if ("help" in body.data) recordVerdict(db(), userMessage.id, SERVER_WRITTEN);
   } else if ("start" in body.data) {
     // The lesson intro, once per session. The kick-off turn is hidden.
     if (lastInSession) return Response.json({ error: "The lesson has already started." }, { status: 409 });
-    appendMessage(db(), user.id, topicId, "user", LESSON_KICKOFF, { hidden: true, sessionId: session.id });
+    const kickoff = appendMessage(db(), user.id, topicId, "user", LESSON_KICKOFF, { hidden: true, sessionId: session.id });
+    recordVerdict(db(), kickoff.id, SERVER_WRITTEN);
   } else if (lastInSession?.role !== "user") {
     return Response.json({ error: "There's nothing to retry." }, { status: 409 });
   }
+
+  // Every student-typed message is checked before it can reach the tutor (S12):
+  // a new one, or a retried one that couldn't be checked last time.
+  const toCheck = userMessage && !("help" in body.data) ? userMessage : "retry" in body.data && !lastInSession?.guardVerdict ? lastInSession : undefined;
   startTopic(db(), user.id, topicId); // records activity for Continue
 
   const encoder = new TextEncoder();
@@ -86,6 +93,26 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
   const stream = new ReadableStream({
     async start(controller) {
       if (userMessage) send(controller, { type: "user", message: { id: userMessage.id, role: "user", content: userMessage.content } });
+
+      if (toCheck) {
+        try {
+          const result = await classifyMessage(getAnthropic(), {
+            model: env.GUARD_MODEL,
+            context,
+            recent: recentForGuard(sessionMessages(db(), session.id), toCheck),
+            message: toCheck.content,
+          });
+          recordVerdict(db(), toCheck.id, result);
+          if (result.usage && result.model) logUsage(db(), { feature: "guard", model: result.model, usage: result.usage, studentId: user.id });
+        } catch (err) {
+          // Fail closed: an unchecked message never reaches the tutor. Retry checks it again.
+          const message = err instanceof GuardUnavailableError && !(err.cause instanceof AiNotConfiguredError) ? err.message : describeAiError(err instanceof GuardUnavailableError ? err.cause : err);
+          if (!request.signal.aborted) send(controller, { type: "error", message });
+          controller.close();
+          return;
+        }
+      }
+
       try {
         const reply = await streamTutorReply(getAnthropic(), {
           model: env.TUTOR_MODEL,

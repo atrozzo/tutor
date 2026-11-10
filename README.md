@@ -129,6 +129,16 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - Earlier sessions stay visible under **Earlier sessions**, with their notes and messages.
 - Migration 0009 put existing conversations into one open session each.
 
+## On-topic check (guardrail, part 1)
+
+- **Every message a student types is checked before the tutor sees it** (`src/lib/guard.ts`). This is a separate, fast call to `GUARD_MODEL` (Claude Haiku) with structured output, effort `low`, and a cached fixed prompt.
+- The verdict is `on_topic`, `off_topic`, `unsafe` or `wellbeing`, with a one-sentence reason.
+- The checker sees the subject, level, topic, objectives, the **last 4 messages** (so follow-ups like "why?" and short answers pass), and the message. It doesn't see the material or the parent's notes. Everything is marked as data.
+- **Stored with the message**: `guard_verdict`, `guard_reason`, `guard_ms` (how long the check took; target under 1 s on average).
+- **Fail closed**: if the check can't be done, the message does **not** reach the tutor. The student sees "I couldn't check that message" and Retry checks it again.
+- Help-button sentences and the lesson kick-off are written by the app, so they're recorded as on-topic without an API call.
+- **What happens to off-topic, unsafe and well-being messages** is the next stories: S13 (redirect) and S14 (safety). Until S13 is merged, off-topic messages are classified and stored but still answered.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):
