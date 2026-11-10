@@ -58,3 +58,10 @@ export async function logOut(page: Page) {
 export function pageAlert(page: Page) {
   return page.locator("main").getByRole("alert");
 }
+
+/** Choose files once the uploader is ready (it stays disabled until the page is interactive). */
+export async function chooseFiles(page: Page, files: Parameters<Page["setInputFiles"]>[1]) {
+  const input = page.locator('input[type="file"]');
+  await expect(input).toBeEnabled();
+  await input.setInputFiles(files);
+}

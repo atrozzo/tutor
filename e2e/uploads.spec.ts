@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ensureAccounts, LUCA, PARENT, signIn } from "./helpers";
+import { chooseFiles, ensureAccounts, LUCA, PARENT, signIn } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -39,7 +39,7 @@ test("the parent uploads several files and sees name, type, size and date", asyn
   await openSubject(page);
   await expect(page.getByText("No files yet.")).toBeVisible();
 
-  await page.locator('input[type="file"]').setInputFiles([
+  await chooseFiles(page, [
     { name: "Syllabus.pdf", mimeType: "application/pdf", buffer: PDF },
     { name: "Chapter 1 notes.md", mimeType: "text/markdown", buffer: Buffer.from("# The Normans\nThey arrived in 1169.") },
   ]);
@@ -54,14 +54,14 @@ test("the parent uploads several files and sees name, type, size and date", asyn
 test("a large file (over the 10 MB proxy buffer) arrives complete", async ({ page }) => {
   await openSubject(page);
   const twelveMb = Buffer.alloc(12 * 1024 * 1024, "a");
-  await page.locator('input[type="file"]').setInputFiles({ name: "big-reading.txt", mimeType: "text/plain", buffer: twelveMb });
+  await chooseFiles(page, { name: "big-reading.txt", mimeType: "text/plain", buffer: twelveMb });
   const row = fileList(page).getByRole("listitem").filter({ hasText: "big-reading.txt" });
   await expect(row).toContainText("Text · 12 MB", { timeout: 20_000 });
 });
 
 test("unsupported, fake and duplicate files are rejected with a clear message", async ({ page }) => {
   await openSubject(page);
-  await page.locator('input[type="file"]').setInputFiles([
+  await chooseFiles(page, [
     { name: "game.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ") },
     { name: "holiday-photo.pdf", mimeType: "application/pdf", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]) },
     { name: "Syllabus copy.pdf", mimeType: "application/pdf", buffer: PDF },

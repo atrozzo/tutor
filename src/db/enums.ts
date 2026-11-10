@@ -18,6 +18,10 @@ export type SubjectLevel = (typeof SUBJECT_LEVELS)[number];
 export const DOCUMENT_KINDS = ["pdf", "docx", "txt", "md"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
+/** Text extraction state of an uploaded document (story S05). */
+export const EXTRACTION_STATUSES = ["pending", "done", "needs_ocr", "failed"] as const;
+export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];
+
 /** Per-file upload limit (story S04). */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 

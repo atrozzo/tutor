@@ -3,8 +3,10 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { db } from "@/db";
 import { MAX_UPLOAD_BYTES } from "@/db/schema";
 import { readSessionUser } from "@/lib/auth/dal";
+import { after } from "next/server";
 import { saveUpload, UploadError } from "@/lib/documents";
 import { dataPaths } from "@/lib/env";
+import { runExtraction } from "@/lib/extraction";
 import { formatBytes } from "@/lib/format";
 import { getSubject } from "@/lib/subjects";
 
@@ -41,12 +43,15 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/subjects/[id
   if (!fileName || !request.body) return error("No file received.", 400);
 
   try {
+    const uploadsDir = dataPaths().uploadsDir;
     const document = await saveUpload(db(), {
       subjectId,
       fileName,
       body: Readable.fromWeb(request.body as NodeReadableStream<Uint8Array>),
-      uploadsDir: dataPaths().uploadsDir,
+      uploadsDir,
     });
+    // Read the text after responding, so big PDFs don't hold up the upload (S05).
+    after(() => runExtraction(db(), document.id, uploadsDir));
     return Response.json({ document }, { status: 201 });
   } catch (err) {
     if (err instanceof UploadError) return error(err.message, err.status);

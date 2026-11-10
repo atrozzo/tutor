@@ -71,6 +71,15 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - The server checks the **content**, not just the name: PDFs must start with `%PDF-`, `.docx` must be a ZIP, and text must be UTF-8. Empty files and the same file uploaded twice to a subject are refused.
 - Uploads deliberately use a route handler outside `proxy.ts`. Next.js buffers proxied request bodies and silently truncates them at 10 MB, and server actions are limited to 1 MB.
 
+## Text extraction
+
+- After each upload the server reads the file's text **in the background** (Next.js `after()`), so the upload finishes straight away. The file list refreshes itself while files are being read.
+- PDF uses `unpdf` (PDF.js), with a `--- Page N ---` marker per page. Word uses `mammoth`. `.txt` and `.md` are read as UTF-8. Text is normalised and stored in `document_texts`, one row per document, deleted together with the document.
+- A file is flagged **"Scanned, needs OCR"** when it has under 100 characters of real text, or under 25 per page. OCR itself is the Phase 2 story S29.
+- Damaged or password-protected files are marked **"Couldn't read"** with a reason and a **Try again** button. A file that takes longer than 2 minutes is stopped.
+- On startup, any file still marked as pending (for example after a restart mid-way) is read again.
+- The parent can **preview** the extracted text at `/admin/documents/:id`.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

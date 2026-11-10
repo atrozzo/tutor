@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useHydrated } from "@/components/useHydrated";
 import { MAX_UPLOAD_BYTES, UNSUPPORTED_UPLOAD_MESSAGE, UPLOAD_EXTENSIONS } from "@/db/enums";
 import { formatBytes } from "@/lib/format";
 
@@ -43,6 +44,7 @@ export function UploadDocuments({ subjectId }: { subjectId: number }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
+  const hydrated = useHydrated();
 
   const update = (key: string, patch: Partial<Item>) =>
     setItems((list) => list.map((it) => (it.key === key ? { ...it, ...patch } : it)));
@@ -90,7 +92,7 @@ export function UploadDocuments({ subjectId }: { subjectId: number }) {
           name="files"
           multiple
           accept={ACCEPT}
-          disabled={busy}
+          disabled={busy || !hydrated}
           onChange={(e) => onFiles(e.target.files)}
           className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-white hover:file:bg-blue-700"
         />

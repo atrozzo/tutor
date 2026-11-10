@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { DOCUMENT_KINDS, SECRET_KINDS, SUBJECT_CYCLES, SUBJECT_LEVELS, USER_ROLES } from "./enums";
+import { DOCUMENT_KINDS, EXTRACTION_STATUSES, SECRET_KINDS, SUBJECT_CYCLES, SUBJECT_LEVELS, USER_ROLES } from "./enums";
 
 export * from "./enums";
 
@@ -95,6 +95,12 @@ export const documents = sqliteTable(
     sizeBytes: integer("size_bytes").notNull(),
     /** SHA-256 of the content, to spot the same file uploaded twice. */
     sha256: text("sha256").notNull(),
+    /** Text extraction: pending → done | needs_ocr (little or no text) | failed. */
+    extractionStatus: text("extraction_status", { enum: EXTRACTION_STATUSES }).notNull().default("pending"),
+    pageCount: integer("page_count"),
+    charCount: integer("char_count"),
+    extractionError: text("extraction_error"),
+    extractedAt: integer("extracted_at", { mode: "timestamp" }),
     uploadedAt: integer("uploaded_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -103,3 +109,14 @@ export const documents = sqliteTable(
 );
 
 export type DocumentRow = typeof documents.$inferSelect;
+
+/**
+ * Extracted plain text, one row per document. Kept apart from `documents` so
+ * listing files never loads megabytes of text. Deleted with its document.
+ */
+export const documentTexts = sqliteTable("document_texts", {
+  documentId: integer("document_id")
+    .primaryKey()
+    .references(() => documents.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+});
