@@ -137,7 +137,10 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - **Stored with the message**: `guard_verdict`, `guard_reason`, `guard_ms` (how long the check took; target under 1 s on average).
 - **Fail closed**: if the check can't be done, the message does **not** reach the tutor. The student sees "I couldn't check that message" and Retry checks it again.
 - Help-button sentences and the lesson kick-off are written by the app, so they're recorded as on-topic without an API call.
-- **What happens to off-topic, unsafe and well-being messages** is the next stories: S13 (redirect) and S14 (safety). Until S13 is merged, off-topic messages are classified and stored but still answered.
+- **Off-topic messages (S13)** get a fixed reply from the app, *"Let's stay on {subject} — ask me about {topic}."*. The tutor model is **not called**. After **3 off-topic messages in a row**, the reply adds a gentle reminder of the study goal.
+- **Off-topic messages and these redirects are never sent to the tutor model later**: they're left out of the tutor's history and of session summaries (`visibleToTutor` in `src/lib/offTopic.ts`). The student still sees them in the chat.
+- **Log for the parent**: `listFlaggedMessages` (`src/lib/flags.ts`) lists off-topic, unsafe and well-being messages per child, with subject, topic, reason and time, for the dashboard (S25).
+- Unsafe and well-being messages get their own handling in S14.
 
 ## Configuration
 

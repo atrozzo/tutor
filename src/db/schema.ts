@@ -256,6 +256,8 @@ export const chatMessages = sqliteTable(
     content: text("content").notNull(),
     /** Kept in the history the tutor sees but not shown to the student (e.g. the lesson kick-off). */
     hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+    /** A reply written by the app (e.g. the off-topic redirect), not by the tutor model (S13). */
+    fromApp: integer("from_app", { mode: "boolean" }).notNull().default(false),
     /** The on-topic check of a student message (S12); null until checked. */
     guardVerdict: text("guard_verdict", { enum: GUARD_VERDICTS }),
     guardReason: text("guard_reason"),

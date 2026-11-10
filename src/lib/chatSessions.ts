@@ -3,6 +3,7 @@ import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { chatMessages, chatSessions, type ChatMessage, type ChatSession } from "@/db/schema";
 import { logUsage } from "@/lib/ai/usage";
+import { visibleToTutor } from "@/lib/offTopic";
 
 /** A new session starts automatically after this long without messages... */
 export const SESSION_GAP_MS = 3 * 60 * 60 * 1000;
@@ -91,7 +92,8 @@ export async function summariseSession(
   deps: SummaryDeps,
   input: { studentId: number; topicTitle: string; objectives: string[]; messages: ChatMessage[] },
 ): Promise<string> {
-  const visible = input.messages.filter((m) => !m.hidden);
+  // What the tutor may see: no off-topic messages or app redirects (S13).
+  const visible = input.messages.filter((m) => !m.hidden && visibleToTutor(m));
   try {
     const transcript = visible.map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${m.content}`).join("\n\n");
     const response = await deps.client().messages.create({

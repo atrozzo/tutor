@@ -15,6 +15,7 @@ import {
 import { earlierSummaries, needsRollover, openSession, rollOver, sessionMessages } from "@/lib/chatSessions";
 import { loadEnv } from "@/lib/env";
 import { classifyMessage, GuardUnavailableError, recentForGuard, recordVerdict, SERVER_WRITTEN } from "@/lib/guard";
+import { offTopicStreak, redirectText } from "@/lib/offTopic";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { hasQuizReady } from "@/lib/lessonMarkers";
 import { markQuizPending, startTopic } from "@/lib/progress";
@@ -104,6 +105,16 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
           });
           recordVerdict(db(), toCheck.id, result);
           if (result.usage && result.model) logUsage(db(), { feature: "guard", model: result.model, usage: result.usage, studentId: user.id });
+
+          if (result.verdict === "off_topic") {
+            // Off-topic (S13): a fixed redirect from the app; the tutor model is not called.
+            const streak = offTopicStreak(sessionMessages(db(), session.id));
+            const content = redirectText(context.subjectName, context.topicTitle, streak);
+            const saved = appendMessage(db(), user.id, topicId, "assistant", content, { sessionId: session.id, fromApp: true });
+            send(controller, { type: "done", message: { id: saved.id, role: "assistant", content } });
+            controller.close();
+            return;
+          }
         } catch (err) {
           // Fail closed: an unchecked message never reaches the tutor. Retry checks it again.
           const message = err instanceof GuardUnavailableError && !(err.cause instanceof AiNotConfiguredError) ? err.message : describeAiError(err instanceof GuardUnavailableError ? err.cause : err);

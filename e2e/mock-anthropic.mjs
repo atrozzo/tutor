@@ -186,6 +186,12 @@ export function createMockAnthropic() {
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       if (req.method === "GET" && req.url === "/health") return respond(res, 200, { ok: true });
+      // Test-only: the tutor (streaming) requests received so far, so browser tests can
+      // check exactly what the tutor model was, and wasn't, sent.
+      if (req.method === "GET" && req.url === "/debug/tutor-requests") {
+        const tutor = requests.filter((r) => r.body.stream).map((r) => ({ messages: r.body.messages }));
+        return respond(res, 200, { count: tutor.length, requests: tutor });
+      }
       if (req.method !== "POST" || !req.url.startsWith("/v1/messages")) {
         return respond(res, 404, { type: "error", error: { type: "not_found_error", message: "Not found" } });
       }
