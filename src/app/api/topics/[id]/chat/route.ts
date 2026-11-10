@@ -11,6 +11,7 @@ import {
   listChat,
   MAX_MESSAGE_CHARS,
   streamTutorReply,
+  TUTOR_RULES,
 } from "@/lib/chat";
 import { earlierSummaries, needsRollover, openSession, rollOver, sessionMessages } from "@/lib/chatSessions";
 import { loadEnv } from "@/lib/env";
@@ -19,6 +20,7 @@ import { offTopicStreak, redirectText } from "@/lib/offTopic";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { hasQuizReady } from "@/lib/lessonMarkers";
 import { markQuizPending, startTopic } from "@/lib/progress";
+import { LEAK_REPLY, leaksRules, unsafeReply, wellbeingReply } from "@/lib/safety";
 
 const Body = z.union([
   z.object({ message: z.string().trim().min(1).max(MAX_MESSAGE_CHARS) }),
@@ -106,10 +108,15 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
           recordVerdict(db(), toCheck.id, result);
           if (result.usage && result.model) logUsage(db(), { feature: "guard", model: result.model, usage: result.usage, studentId: user.id });
 
-          if (result.verdict === "off_topic") {
-            // Off-topic (S13): a fixed redirect from the app; the tutor model is not called.
-            const streak = offTopicStreak(sessionMessages(db(), session.id));
-            const content = redirectText(context.subjectName, context.topicTitle, streak);
+          if (result.verdict !== "on_topic") {
+            // Off-topic (S13), unsafe or well-being (S14): a fixed reply from the app;
+            // the tutor model is not called. The verdict is the parent's flag (S25).
+            const content =
+              result.verdict === "off_topic"
+                ? redirectText(context.subjectName, context.topicTitle, offTopicStreak(sessionMessages(db(), session.id)))
+                : result.verdict === "unsafe"
+                  ? unsafeReply(context.topicTitle)
+                  : wellbeingReply(context.studentName, context.topicTitle);
             const saved = appendMessage(db(), user.id, topicId, "assistant", content, { sessionId: session.id, fromApp: true });
             send(controller, { type: "done", message: { id: saved.id, role: "assistant", content } });
             controller.close();
@@ -124,20 +131,34 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
         }
       }
 
+      let streamed = "";
+      let leaking = false;
       try {
         const reply = await streamTutorReply(getAnthropic(), {
           model: env.TUTOR_MODEL,
           context,
           history: sessionMessages(db(), session.id),
           summaries: earlierSummaries(db(), user.id, topicId),
-          onText: (text) => send(controller, { type: "delta", text }),
+          onText: (text) => {
+            // Stop showing a reply as soon as it starts repeating the tutor's rules (S14);
+            // the "done" event then replaces it.
+            streamed += text;
+            if (!leaking && leaksRules(streamed, TUTOR_RULES)) leaking = true;
+            if (!leaking) send(controller, { type: "delta", text });
+          },
           signal: request.signal,
         });
-        const content = reply.truncated ? `${reply.text}\n\n*(I stopped there because the answer got long. Ask me to continue.)*` : reply.text;
+        // A reply that repeats the tutor's own rules is replaced before it is kept (S14).
+        const leaked = leaksRules(reply.text, TUTOR_RULES);
+        const content = leaked
+          ? LEAK_REPLY
+          : reply.truncated
+            ? `${reply.text}\n\n*(I stopped there because the answer got long. Ask me to continue.)*`
+            : reply.text;
         const saved = appendMessage(db(), user.id, topicId, "assistant", content, { sessionId: session.id });
         logUsage(db(), { feature: "tutor", model: reply.model, usage: reply.usage, studentId: user.id });
         send(controller, { type: "done", message: { id: saved.id, role: "assistant", content } });
-        if (hasQuizReady(reply.text)) {
+        if (!leaked && hasQuizReady(reply.text)) {
           // Every objective covered: the end-of-topic quiz is next.
           markQuizPending(db(), user.id, topicId);
           send(controller, { type: "quiz_ready" });

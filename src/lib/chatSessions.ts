@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { chatMessages, chatSessions, type ChatMessage, type ChatSession } from "@/db/schema";
 import { logUsage } from "@/lib/ai/usage";
 import { visibleToTutor } from "@/lib/offTopic";
+import { escapeFrameTags } from "@/lib/safety";
 
 /** A new session starts automatically after this long without messages... */
 export const SESSION_GAP_MS = 3 * 60 * 60 * 1000;
@@ -92,10 +93,10 @@ export async function summariseSession(
   deps: SummaryDeps,
   input: { studentId: number; topicTitle: string; objectives: string[]; messages: ChatMessage[] },
 ): Promise<string> {
-  // What the tutor may see: no off-topic messages or app redirects (S13).
+  // What the tutor may see: no flagged messages or app replies (S13, S14).
   const visible = input.messages.filter((m) => !m.hidden && visibleToTutor(m));
   try {
-    const transcript = visible.map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${m.content}`).join("\n\n");
+    const transcript = visible.map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${escapeFrameTags(m.content)}`).join("\n\n");
     const response = await deps.client().messages.create({
       model: deps.model,
       max_tokens: 1000,
@@ -116,10 +117,10 @@ export async function summariseSession(
       .map((b) => b.text)
       .join("")
       .trim();
-    if (response.stop_reason === "refusal" || !text) return fallbackSummary(input.messages);
+    if (response.stop_reason === "refusal" || !text) return fallbackSummary(visible);
     return text;
   } catch {
-    return fallbackSummary(input.messages);
+    return fallbackSummary(visible);
   }
 }
 

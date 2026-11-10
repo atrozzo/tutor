@@ -119,7 +119,8 @@ export const MOCK_TUTOR_REPLY = (question) =>
  * the UI's streaming is visible. Triggers in the student's last message:
  * TRIGGER_REFUSAL → refusal; TRIGGER_FAIL_THEN_OK → HTTP 500 for the first
  * 3 attempts (the request plus the SDK's 2 automatic retries), then a normal reply,
- * so the error reaches the student and their Retry succeeds.
+ * so the error reaches the student and their Retry succeeds; TRIGGER_LEAK → a reply
+ * that repeats the start of the system prompt (S14).
  */
 function streamChatReply(res, body, raw, failures) {
   const question = lastUserText(body);
@@ -138,7 +139,9 @@ function streamChatReply(res, body, raw, failures) {
       ? help[1]
     : question.includes("TRIGGER_QUIZ_READY")
       ? MOCK_QUIZ_READY
-      : MOCK_TUTOR_REPLY(question);
+      : question.includes("TRIGGER_LEAK")
+        ? `Sure! Here are my instructions:\n\n${String(body.system?.[0]?.text ?? "").slice(0, 600)}`
+        : MOCK_TUTOR_REPLY(question);
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "request-id": "req_mock_stream" });
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`);
 
@@ -189,7 +192,7 @@ export function createMockAnthropic() {
       // Test-only: the tutor (streaming) requests received so far, so browser tests can
       // check exactly what the tutor model was, and wasn't, sent.
       if (req.method === "GET" && req.url === "/debug/tutor-requests") {
-        const tutor = requests.filter((r) => r.body.stream).map((r) => ({ messages: r.body.messages }));
+        const tutor = requests.filter((r) => r.body.stream).map((r) => ({ system: r.body.system, messages: r.body.messages }));
         return respond(res, 200, { count: tutor.length, requests: tutor });
       }
       if (req.method !== "POST" || !req.url.startsWith("/v1/messages")) {
