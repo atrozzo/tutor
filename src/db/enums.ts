@@ -49,3 +49,11 @@ export type ChatRole = (typeof CHAT_ROLES)[number];
 /** The on-topic check's verdict on a student message (S12). */
 export const GUARD_VERDICTS = ["on_topic", "off_topic", "unsafe", "wellbeing"] as const;
 export type GuardVerdict = (typeof GUARD_VERDICTS)[number];
+
+/** State of an end-of-topic quiz (S15). Answering and scoring come in S16-S17. */
+export const QUIZ_STATUSES = ["generating", "ready", "failed"] as const;
+export type QuizStatus = (typeof QUIZ_STATUSES)[number];
+
+/** The three question types (S15). */
+export const QUESTION_KINDS = ["multiple_choice", "short_answer", "worked_problem"] as const;
+export type QuestionKind = (typeof QUESTION_KINDS)[number];

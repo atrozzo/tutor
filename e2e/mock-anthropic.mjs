@@ -41,6 +41,59 @@ function topicPlanFor(text) {
   return { topics };
 }
 
+/**
+ * A quiz for the objectives in the request (S15): per objective a multiple-choice
+ * and a short-answer question, plus one worked problem. Questions name how many
+ * earlier questions the student has seen, so a retake's questions differ.
+ * TRIGGER_QUIZ_BAD in the material: the first answer has too few questions.
+ */
+export function mockQuiz(text, firstTry) {
+  const objectives = (text.match(/<objectives>\n([\s\S]*?)\n<\/objectives>/)?.[1] ?? "")
+    .split("\n")
+    .map((l) => l.replace(/^\d+\.\s*/, "").trim())
+    .filter(Boolean);
+  const previous = (text.match(/<previous_questions>\n([\s\S]*?)\n<\/previous_questions>/)?.[1] ?? "").split("\n").filter(Boolean).length;
+  const set = previous > 0 ? ` (set ${previous})` : "";
+  const questions = [];
+  objectives.forEach((o, i) => {
+    questions.push({
+      objective: i + 1,
+      kind: "multiple_choice",
+      prompt: `Which statement about "${o}" is correct?${set}`,
+      options: ["The first idea", "The right idea", "A common mistake", "An unrelated idea"],
+      correct_option: 1,
+      model_answer: "The second option matches the material.",
+      rubric: [],
+    });
+    questions.push({
+      objective: i + 1,
+      kind: "short_answer",
+      prompt: `In your own words: ${o}.${set}`,
+      options: [],
+      correct_option: -1,
+      model_answer: `A clear answer to: ${o}.`,
+      rubric: [
+        { criterion: "States the main idea", marks: 1 },
+        { criterion: "Gives an example from the material", marks: 1 },
+      ],
+    });
+  });
+  questions.push({
+    objective: 1,
+    kind: "worked_problem",
+    prompt: `Work it out step by step: if $x + 3 = 7$, what is $x$?${set}`,
+    options: [],
+    correct_option: -1,
+    model_answer: "$x = 7 - 3 = 4$",
+    rubric: [
+      { criterion: "Subtracts 3 from both sides", marks: 1 },
+      { criterion: "Gets x = 4", marks: 1 },
+    ],
+  });
+  if (firstTry && text.includes("TRIGGER_QUIZ_BAD")) return { questions: questions.slice(0, 2) };
+  return { questions };
+}
+
 function userText(body) {
   const parts = [];
   for (const msg of body.messages ?? []) {
@@ -242,6 +295,25 @@ export function createMockAnthropic() {
           stop_sequence: null,
           stop_details: null,
           usage: { input_tokens: Math.ceil(raw.length / 4), output_tokens: 60, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+        });
+      }
+
+      if (system.startsWith("You write end-of-topic quizzes")) {
+        if (text.includes("TRIGGER_QUIZ_FAIL") && (failures.get("quiz") ?? 0) < 3) {
+          failures.set("quiz", (failures.get("quiz") ?? 0) + 1);
+          return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
+        }
+        const refused = text.includes("TRIGGER_REFUSAL");
+        return respond(res, 200, {
+          id: `msg_mock_quiz_${requests.length}`,
+          type: "message",
+          role: "assistant",
+          model: body.model,
+          content: refused ? [] : [{ type: "text", text: JSON.stringify(mockQuiz(text, !text.includes("couldn't be used"))) }],
+          stop_reason: refused ? "refusal" : "end_turn",
+          stop_sequence: null,
+          stop_details: refused ? { type: "refusal", category: null, explanation: "Mock refusal" } : null,
+          usage: { input_tokens: Math.ceil(raw.length / 4), output_tokens: 400, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
         });
       }
 

@@ -158,6 +158,15 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - **Leak check**: if a reply starts repeating any long sentence of the tutor's rules, the app stops streaming it and keeps a fixed reply instead.
 - **Other students' data**: the tutor only ever gets the signed-in student's own topic, material and session notes. All the queries filter by student, and a test checks this.
 
+## End-of-topic quiz
+
+- When the lesson has covered every objective, the quiz card on the topic page has **Take the quiz**. The quiz is written in the background by `TUTOR_MODEL`, and the quiz page updates by itself. If writing fails, **Try again** retries it. A quiz left half-written by a restart is marked failed on startup.
+- **5–10 questions** mixing **multiple choice**, **short answer** and **worked problems**, in a mix that fits the subject. Every objective gets at least one question (`src/lib/quiz/generate.ts`).
+- Questions, **answer keys, model answers and marking rubrics** are generated together with structured output and stored (`quizzes`, `quiz_questions`). The app checks the rules: number of questions, objective coverage, at least two kinds, valid options, a rubric for open questions, and no repeats. If the first quiz breaks a rule, the model gets one more try with the problems listed.
+- **Keys never reach the student before submission.** The student's view (`studentQuiz`) only selects question text, options and marks.
+- **Retakes ask new questions.** Earlier questions are sent as `<previous_questions>`, and any repeat is rejected. The retake button arrives with results in S18.
+- Answering one question at a time comes in S16, and scoring in S17. For now the quiz page lists the questions.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):
