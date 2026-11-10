@@ -22,3 +22,17 @@ body {
   color: var(--foreground);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
+
+/* Tutor chat Markdown (S08) */
+.chat-md > * + * { margin-top: 0.6em; }
+.chat-md ul { list-style: disc; padding-left: 1.4em; }
+.chat-md ol { list-style: decimal; padding-left: 1.4em; }
+.chat-md li + li { margin-top: 0.2em; }
+.chat-md h1, .chat-md h2, .chat-md h3 { font-weight: 600; }
+.chat-md a { text-decoration: underline; }
+.chat-md code { font-family: ui-monospace, monospace; font-size: 0.9em; background: rgb(0 0 0 / 0.06); padding: 0.1em 0.3em; border-radius: 0.25em; }
+.chat-md pre { overflow-x: auto; padding: 0.75em; border-radius: 0.5em; background: rgb(0 0 0 / 0.06); }
+.chat-md table { border-collapse: collapse; }
+.chat-md th, .chat-md td { border: 1px solid rgb(128 128 128 / 0.4); padding: 0.3em 0.6em; text-align: left; }
+.chat-md th { font-weight: 600; }
+.chat-md .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }

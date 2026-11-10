@@ -55,8 +55,80 @@ function respond(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
+/** Text of the last user message (the student's newest question in a chat). */
+function lastUserText(body) {
+  const last = [...(body.messages ?? [])].reverse().find((m) => m.role === "user");
+  if (!last) return "";
+  return typeof last.content === "string" ? last.content : last.content.map((c) => c.text ?? "").join("");
+}
+
+export const MOCK_TUTOR_REPLY = (question) =>
+  [
+    `You asked: "${question.slice(0, 80)}".`,
+    "Here is a **key idea**, with a table:",
+    "| Term | Meaning |\n|---|---|\n| Erosion | Wearing away of land |\n| Deposition | Dropping of material |",
+    "Inline maths $a^2 + b^2 = c^2$ and a display formula:",
+    "$$E_k = \\frac{1}{2}mv^2$$",
+    "What would you like to look at next?",
+  ].join("\n\n");
+
+/**
+ * Streamed chat reply in the Messages API SSE format, sent in small pieces so
+ * the UI's streaming is visible. Triggers in the student's last message:
+ * TRIGGER_REFUSAL → refusal; TRIGGER_FAIL_THEN_OK → HTTP 500 for the first
+ * 3 attempts (the request plus the SDK's 2 automatic retries), then a normal reply,
+ * so the error reaches the student and their Retry succeeds.
+ */
+function streamChatReply(res, body, raw, failures) {
+  const question = lastUserText(body);
+  if (question.includes("TRIGGER_FAIL_THEN_OK") && (failures.get(question) ?? 0) < 3) {
+    failures.set(question, (failures.get(question) ?? 0) + 1);
+    return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
+  }
+  const refusal = question.includes("TRIGGER_REFUSAL");
+  const reply = MOCK_TUTOR_REPLY(question);
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "request-id": "req_mock_stream" });
+  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`);
+
+  send("message_start", {
+    message: {
+      id: `msg_mock_stream_${Date.now()}`,
+      type: "message",
+      role: "assistant",
+      model: body.model,
+      content: [],
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: Math.ceil(raw.length / 4), output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+    },
+  });
+  const pieces = refusal ? [] : reply.match(/[\s\S]{1,12}/g);
+  let i = 0;
+  if (!refusal) send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+  const timer = setInterval(() => {
+    if (i < pieces.length) {
+      send("content_block_delta", { index: 0, delta: { type: "text_delta", text: pieces[i++] } });
+      return;
+    }
+    clearInterval(timer);
+    if (!refusal) send("content_block_stop", { index: 0 });
+    send("message_delta", {
+      delta: {
+        stop_reason: refusal ? "refusal" : "end_turn",
+        stop_sequence: null,
+        ...(refusal ? { stop_details: { type: "refusal", category: null, explanation: "Mock refusal" } } : {}),
+      },
+      usage: { output_tokens: Math.ceil(reply.length / 4) },
+    });
+    send("message_stop", {});
+    res.end();
+  }, 10);
+  res.on("close", () => clearInterval(timer));
+}
+
 export function createMockAnthropic() {
   const requests = [];
+  const failures = new Map();
   const server = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
@@ -68,6 +140,8 @@ export function createMockAnthropic() {
       const body = JSON.parse(raw || "{}");
       requests.push({ headers: req.headers, body });
       const text = userText(body);
+
+      if (body.stream) return streamChatReply(res, body, raw, failures);
 
       if (text.includes("TRIGGER_500")) {
         return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });

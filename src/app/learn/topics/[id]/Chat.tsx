@@ -1,0 +1,172 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import type { ChatEvent } from "@/app/api/topics/[id]/chat/route";
+import { Markdown } from "@/components/Markdown";
+import { buttonClass, inputClass } from "@/components/ui";
+import { useHydrated } from "@/components/useHydrated";
+
+type Msg = { id: number; role: "user" | "assistant"; content: string };
+
+const MAX_CHARS = 4000;
+
+export function Chat({ topicId, initialMessages }: { topicId: number; initialMessages: Msg[] }) {
+  const [messages, setMessages] = useState<Msg[]>(initialMessages);
+  const [draft, setDraft] = useState("");
+  const [streaming, setStreaming] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const hydrated = useHydrated();
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // A previous visit can end with an unanswered question (e.g. the connection dropped).
+  const unanswered = messages.length > 0 && messages[messages.length - 1].role === "user";
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [messages, streaming, error]);
+
+  async function talk(body: { message: string } | { retry: true }) {
+    setBusy(true);
+    setError(null);
+    setStreaming("");
+    let gotUserEcho = false;
+    try {
+      const res = await fetch(`/api/topics/${topicId}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? "The tutor isn't available right now.");
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const event = JSON.parse(line) as ChatEvent;
+          if (event.type === "user") {
+            gotUserEcho = true;
+            setMessages((m) => [...m, event.message]);
+          } else if (event.type === "delta") {
+            setStreaming((s) => (s ?? "") + event.text);
+          } else if (event.type === "done") {
+            setMessages((m) => [...m, event.message]);
+            setStreaming(null);
+          } else if (event.type === "error") {
+            setError(event.message);
+            setStreaming(null);
+          }
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Couldn't reach the tutor. Check the connection and try again.");
+      setStreaming(null);
+      // The question never reached the server: give it back so nothing is lost.
+      if ("message" in body && !gotUserEcho) setDraft(body.message);
+    } finally {
+      setStreaming(null);
+      setBusy(false);
+      inputRef.current?.focus();
+    }
+  }
+
+  function submit(e?: FormEvent) {
+    e?.preventDefault();
+    const text = draft.trim();
+    if (!text || busy) return;
+    setDraft("");
+    void talk({ message: text });
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    // Enter sends, Shift+Enter adds a line; never send mid-composition (accents, IME).
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      submit();
+    }
+  }
+
+  return (
+    <section aria-label="Chat with your tutor" className="space-y-4">
+      <div className="space-y-3" role="log" aria-label="Conversation" aria-busy={busy}>
+        {messages.length === 0 && streaming === null && (
+          <p className="opacity-70">Say hello or ask a question about this topic to get started.</p>
+        )}
+        {messages.map((m) => (
+          <Bubble key={m.id} role={m.role} text={m.content} />
+        ))}
+        {streaming !== null && <Bubble role="assistant" text={streaming || "…"} live />}
+        {error && (
+          <div role="alert" className="space-y-2 rounded-xl bg-red-500/10 px-4 py-3 text-red-800 dark:text-red-300">
+            <p>{error}</p>
+            {(unanswered || messages[messages.length - 1]?.role === "user") && (
+              <button type="button" className="rounded-md border border-current px-3 py-1.5 text-sm" onClick={() => talk({ retry: true })} disabled={busy}>
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+        {!error && !busy && unanswered && (
+          <div className="flex items-center gap-3 text-sm">
+            <span className="opacity-70">Your last question wasn&apos;t answered.</span>
+            <button type="button" className="rounded-md border px-3 py-1.5" onClick={() => talk({ retry: true })}>
+              Ask again
+            </button>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <form onSubmit={submit} className="space-y-2">
+        <label htmlFor="chat-input" className="sr-only">
+          Your message
+        </label>
+        <textarea
+          id="chat-input"
+          ref={inputRef}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+          rows={2}
+          maxLength={MAX_CHARS}
+          placeholder="Ask your tutor…  (Enter to send, Shift+Enter for a new line)"
+          disabled={!hydrated}
+          className={inputClass + " resize-y"}
+        />
+        <div className="flex justify-end">
+          <button type="submit" className={buttonClass} disabled={!hydrated || busy || !draft.trim()}>
+            {busy ? "Tutor is replying…" : "Send"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function Bubble({ role, text, live }: { role: "user" | "assistant"; text: string; live?: boolean }) {
+  if (role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-blue-600 px-4 py-2.5 text-white" data-role="user">
+          {text}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="max-w-full rounded-2xl rounded-bl-sm bg-black/5 dark:bg-white/10 px-4 py-3" data-role="assistant" data-streaming={live ? "true" : undefined}>
+      <Markdown text={text} />
+    </div>
+  );
+}

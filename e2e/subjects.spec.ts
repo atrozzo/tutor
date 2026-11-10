@@ -42,7 +42,7 @@ test("the parent adds subjects for each student, with validation", async ({ page
   await addSubject(page, LUCA.name, { name: "Geography", cycle: "Junior Cycle", level: "Common" });
   await addSubject(page, SOFIA.name, { name: "Biology", cycle: "Leaving Cert", level: "Higher" });
 
-  await expect(luca.getByText("Junior Cycle · Higher")).toBeVisible();
+  await expect(luca.getByRole("listitem").filter({ hasText: "Maths" })).toContainText("Junior Cycle · Higher");
   await expect(luca.getByText("Exam in June")).toBeVisible();
 });
 

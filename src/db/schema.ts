@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import {
+  CHAT_ROLES,
   DOCUMENT_KINDS,
   EXTRACTION_STATUSES,
   PROGRESS_STATUSES,
@@ -208,3 +209,29 @@ export const topicProgress = sqliteTable(
 );
 
 export type TopicProgress = typeof topicProgress.$inferSelect;
+
+/**
+ * The tutor conversation for one student and topic. Text only and append-only:
+ * replaying plain text (no thinking blocks) keeps every request valid under the
+ * API's history check and lets the prompt cache reuse the earlier turns.
+ */
+export const chatMessages = sqliteTable(
+  "chat_messages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    studentId: integer("student_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: integer("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    role: text("role", { enum: CHAT_ROLES }).notNull(),
+    content: text("content").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [index("chat_student_topic_idx").on(t.studentId, t.topicId, t.id)],
+);
+
+export type ChatMessage = typeof chatMessages.$inferSelect;
