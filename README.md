@@ -120,6 +120,15 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - The tutor rules say how to answer each one: a different angle, simpler words, a worked example, or **one small hint at a time**, giving the full solution only after hints and an attempt, or when asked outright. Then check understanding and carry on with the lesson.
 - The buttons are enabled once the tutor has said something to explain. Free questions can be typed at any time, including mid-lesson.
 
+## Sessions and history
+
+- Every message is saved per student and topic, and reopening a topic continues the conversation.
+- A conversation is split into **sessions** (`chat_sessions`). The tutor sees only the **open session's** messages, plus **notes on up to 5 earlier sessions** as a cached system block. This keeps prompts small, and since history is text-only, it never conflicts with the API's history check.
+- **A new session starts by itself** when the student comes back after **3 hours** or a session reaches **60 messages**. The old one is summarised by `GUARD_MODEL` (Claude Haiku): what was covered, what was hard, and where it stopped. If the summary call fails, a plain "last messages" note is kept instead, so the student is never blocked.
+- **Start a fresh session** does the same on demand. The tutor then **welcomes the student back** with a recap and carries on from the next objective.
+- Earlier sessions stay visible under **Earlier sessions**, with their notes and messages.
+- Migration 0009 put existing conversations into one open session each.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

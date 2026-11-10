@@ -76,7 +76,7 @@ describe("history", () => {
   });
 
   it("replays recent turns as plain text, always starting with the student", () => {
-    const mk = (id: number, role: "user" | "assistant") => ({ id, role, content: `${role}${id}`, studentId: 1, topicId: 1, createdAt: new Date(), hidden: false });
+    const mk = (id: number, role: "user" | "assistant") => ({ id, role, content: `${role}${id}`, studentId: 1, topicId: 1, createdAt: new Date(), hidden: false, sessionId: null });
     const long = Array.from({ length: HISTORY_LIMIT + 5 }, (_, i) => mk(i, i % 2 === 0 ? "user" : "assistant"));
     const msgs = historyToMessages(long);
     expect(msgs.length).toBeLessThanOrEqual(HISTORY_LIMIT);
