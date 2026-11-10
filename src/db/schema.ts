@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { SECRET_KINDS, SUBJECT_CYCLES, SUBJECT_LEVELS, USER_ROLES } from "./enums";
+import { DOCUMENT_KINDS, SECRET_KINDS, SUBJECT_CYCLES, SUBJECT_LEVELS, USER_ROLES } from "./enums";
 
 export * from "./enums";
 
@@ -78,3 +78,28 @@ export const subjects = sqliteTable(
 );
 
 export type Subject = typeof subjects.$inferSelect;
+
+/** An uploaded program/study file for one subject. The file itself lives under DATA_DIR/uploads. */
+export const documents = sqliteTable(
+  "documents",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    subjectId: integer("subject_id")
+      .notNull()
+      .references(() => subjects.id, { onDelete: "cascade" }),
+    /** Name shown to the parent (as uploaded, cleaned up). Never used as a path. */
+    originalName: text("original_name").notNull(),
+    /** Random file name on disk, relative to the uploads folder: "<subjectId>/<uuid>.<ext>". */
+    storagePath: text("storage_path").notNull().unique(),
+    kind: text("kind", { enum: DOCUMENT_KINDS }).notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    /** SHA-256 of the content, to spot the same file uploaded twice. */
+    sha256: text("sha256").notNull(),
+    uploadedAt: integer("uploaded_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [index("documents_subject_idx").on(t.subjectId)],
+);
+
+export type DocumentRow = typeof documents.$inferSelect;

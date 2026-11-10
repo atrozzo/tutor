@@ -23,10 +23,16 @@ export type SessionUser = {
   schoolYear: string | null;
 };
 
+/** For pages and server actions. */
 export async function getSessionUser(): Promise<SessionUser | null> {
   // Session checks depend on the current time and the database, so they must
   // run per request and never be prerendered.
   await connection();
+  return readSessionUser();
+}
+
+/** For route handlers (always per request; `connection()` is a rendering API). */
+export async function readSessionUser(): Promise<SessionUser | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const user = validateSession(db(), token);
   if (!user) return null;
