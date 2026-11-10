@@ -29,9 +29,13 @@ export function appendMessage(
   topicId: number,
   role: ChatRole,
   content: string,
-  opts: { hidden?: boolean } = {},
+  opts: { hidden?: boolean; sessionId?: number } = {},
 ): ChatMessage {
-  return db.insert(chatMessages).values({ studentId, topicId, role, content, hidden: opts.hidden ?? false }).returning().get();
+  return db
+    .insert(chatMessages)
+    .values({ studentId, topicId, role, content, hidden: opts.hidden ?? false, sessionId: opts.sessionId })
+    .returning()
+    .get();
 }
 
 /**
@@ -95,6 +99,7 @@ How to write:
 
 The lesson:
 - When the student's message is "[Lesson start] ...", open the lesson: greet them by name, say in one or two sentences what the topic is about and why it matters, list the learning objectives as a numbered list, then begin the first one.
+- If <previous_sessions> notes are given, this is a later session: on "[Lesson start] ..." welcome them back instead, recap in one or two lines what they covered last time, and carry on with the next objective that isn't done yet (list the objectives again only if that helps). Use the notes to pick up where they left off at any point.
 - Teach the objectives in order, one small chunk at a time, using the topic material as your source. Use its terms, examples and level of detail.
 - After each chunk, ask one quick check question (one line) and wait for the answer.
 - Adapt to the answer: if it's right, say so briefly and move on; if it's partly right or wrong, explain the point a different way (simpler words, an example or an analogy) and check again before moving on.
@@ -125,6 +130,12 @@ export function topicContextBlock(ctx: TutorContext): string {
   ].join("\n\n");
 }
 
+/** Notes on the student's earlier sessions; stable for the whole session, so it can be cached too. */
+export function previousSessionsBlock(summaries: { endedAt: Date; summary: string }[]): string {
+  const day = (d: Date) => d.toLocaleDateString("en-IE", { day: "numeric", month: "short", timeZone: "Europe/Dublin" });
+  return `<previous_sessions>\n${summaries.map((s) => `Session ended ${day(s.endedAt)}:\n${s.summary}`).join("\n\n")}\n</previous_sessions>`;
+}
+
 /** Append-only history as text; consecutive same-role turns are merged by the API. */
 export function historyToMessages(history: ChatMessage[]): Anthropic.Beta.BetaMessageParam[] {
   const recent = history.slice(-HISTORY_LIMIT);
@@ -134,6 +145,20 @@ export function historyToMessages(history: ChatMessage[]): Anthropic.Beta.BetaMe
 }
 
 export class ChatError extends Error {}
+
+/**
+ * Fixed rules, then the topic context, then (if any) notes on earlier sessions.
+ * All stable for the whole session, so the cache breakpoint goes on the last one.
+ */
+export function systemBlocks(ctx: TutorContext, summaries: { endedAt: Date; summary: string }[]): Anthropic.Beta.BetaTextBlockParam[] {
+  const blocks: Anthropic.Beta.BetaTextBlockParam[] = [
+    { type: "text", text: TUTOR_RULES },
+    { type: "text", text: topicContextBlock(ctx) },
+  ];
+  if (summaries.length > 0) blocks.push({ type: "text", text: previousSessionsBlock(summaries) });
+  blocks[blocks.length - 1].cache_control = { type: "ephemeral" };
+  return blocks;
+}
 
 export type TutorReply = { text: string; usage: UsageLike; model: string; truncated: boolean; refused: boolean };
 
@@ -151,6 +176,8 @@ export async function streamTutorReply(
     model: string;
     context: TutorContext;
     history: ChatMessage[];
+    /** Notes on earlier sessions of this topic (S11). */
+    summaries?: { endedAt: Date; summary: string }[];
     onText: (delta: string) => void;
     signal?: AbortSignal;
   },
@@ -162,10 +189,7 @@ export async function streamTutorReply(
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "low" },
-      system: [
-        { type: "text", text: TUTOR_RULES },
-        { type: "text", text: topicContextBlock(opts.context), cache_control: { type: "ephemeral" } },
-      ],
+      system: systemBlocks(opts.context, opts.summaries ?? []),
       messages: historyToMessages(opts.history),
     },
     { signal: opts.signal },

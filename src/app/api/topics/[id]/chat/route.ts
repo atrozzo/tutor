@@ -7,12 +7,12 @@ import {
   appendMessage,
   ChatError,
   getTutorContext,
-  lastMessage,
   LESSON_KICKOFF,
   listChat,
   MAX_MESSAGE_CHARS,
   streamTutorReply,
 } from "@/lib/chat";
+import { earlierSummaries, needsRollover, openSession, rollOver, sessionMessages } from "@/lib/chatSessions";
 import { loadEnv } from "@/lib/env";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { hasQuizReady } from "@/lib/lessonMarkers";
@@ -52,18 +52,29 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
     return Response.json({ error: `Write a message of up to ${MAX_MESSAGE_CHARS} characters.` }, { status: 400 });
   }
 
+  // Work in the open session (S11). A new message after a break, or in a long
+  // session, first closes the session with a summary and opens a new one.
+  const env = loadEnv();
+  const summaryDeps = { client: getAnthropic, model: env.GUARD_MODEL };
+  const sessionInput = { studentId: user.id, topicId, topicTitle: context.topicTitle, objectives: context.objectives };
+  let session = openSession(db(), user.id, topicId);
+  const inSession = sessionMessages(db(), session.id);
+  const lastInSession = inSession[inSession.length - 1];
+
   let userMessage: ReturnType<typeof appendMessage> | undefined;
-  if ("message" in body.data) {
-    userMessage = appendMessage(db(), user.id, topicId, "user", body.data.message);
-  } else if ("help" in body.data) {
+  if ("message" in body.data || "help" in body.data) {
+    if ("help" in body.data && listChat(db(), user.id, topicId).length === 0) {
+      return Response.json({ error: "Start the lesson first." }, { status: 409 });
+    }
+    if (needsRollover(inSession)) session = await rollOver(db(), summaryDeps, sessionInput);
     // A help button: the server chooses the wording the tutor rules expect.
-    if (!lastMessage(db(), user.id, topicId)) return Response.json({ error: "Start the lesson first." }, { status: 409 });
-    userMessage = appendMessage(db(), user.id, topicId, "user", HELP_REQUESTS[body.data.help].message);
+    const text = "message" in body.data ? body.data.message : HELP_REQUESTS[body.data.help].message;
+    userMessage = appendMessage(db(), user.id, topicId, "user", text, { sessionId: session.id });
   } else if ("start" in body.data) {
-    // The lesson intro: only for a brand-new conversation. The kick-off turn is hidden.
-    if (lastMessage(db(), user.id, topicId)) return Response.json({ error: "The lesson has already started." }, { status: 409 });
-    appendMessage(db(), user.id, topicId, "user", LESSON_KICKOFF, { hidden: true });
-  } else if (lastMessage(db(), user.id, topicId)?.role !== "user") {
+    // The lesson intro, once per session. The kick-off turn is hidden.
+    if (lastInSession) return Response.json({ error: "The lesson has already started." }, { status: 409 });
+    appendMessage(db(), user.id, topicId, "user", LESSON_KICKOFF, { hidden: true, sessionId: session.id });
+  } else if (lastInSession?.role !== "user") {
     return Response.json({ error: "There's nothing to retry." }, { status: 409 });
   }
   startTopic(db(), user.id, topicId); // records activity for Continue
@@ -77,14 +88,15 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
       if (userMessage) send(controller, { type: "user", message: { id: userMessage.id, role: "user", content: userMessage.content } });
       try {
         const reply = await streamTutorReply(getAnthropic(), {
-          model: loadEnv().TUTOR_MODEL,
+          model: env.TUTOR_MODEL,
           context,
-          history: listChat(db(), user.id, topicId),
+          history: sessionMessages(db(), session.id),
+          summaries: earlierSummaries(db(), user.id, topicId),
           onText: (text) => send(controller, { type: "delta", text }),
           signal: request.signal,
         });
         const content = reply.truncated ? `${reply.text}\n\n*(I stopped there because the answer got long. Ask me to continue.)*` : reply.text;
-        const saved = appendMessage(db(), user.id, topicId, "assistant", content);
+        const saved = appendMessage(db(), user.id, topicId, "assistant", content, { sessionId: session.id });
         logUsage(db(), { feature: "tutor", model: reply.model, usage: reply.usage, studentId: user.id });
         send(controller, { type: "done", message: { id: saved.id, role: "assistant", content } });
         if (hasQuizReady(reply.text)) {

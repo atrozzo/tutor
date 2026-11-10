@@ -211,6 +211,30 @@ export const topicProgress = sqliteTable(
 export type TopicProgress = typeof topicProgress.$inferSelect;
 
 /**
+ * A study session within a topic's conversation (S11). The tutor sees only the
+ * open session's messages, plus the summaries of the student's earlier sessions.
+ */
+export const chatSessions = sqliteTable(
+  "chat_sessions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    studentId: integer("student_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: integer("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    startedAt: integer("started_at", { mode: "timestamp" }).notNull(),
+    /** Null while the session is open; set when it is summarised and closed. */
+    endedAt: integer("ended_at", { mode: "timestamp" }),
+    summary: text("summary"),
+  },
+  (t) => [index("chat_sessions_student_topic_idx").on(t.studentId, t.topicId, t.id)],
+);
+
+export type ChatSession = typeof chatSessions.$inferSelect;
+
+/**
  * The tutor conversation for one student and topic. Text only and append-only:
  * replaying plain text (no thinking blocks) keeps every request valid under the
  * API's history check and lets the prompt cache reuse the earlier turns.
@@ -225,6 +249,8 @@ export const chatMessages = sqliteTable(
     topicId: integer("topic_id")
       .notNull()
       .references(() => topics.id, { onDelete: "cascade" }),
+    /** Null only for messages written before sessions existed (backfilled by migration 0009). */
+    sessionId: integer("session_id").references(() => chatSessions.id, { onDelete: "cascade" }),
     role: text("role", { enum: CHAT_ROLES }).notNull(),
     content: text("content").notNull(),
     /** Kept in the history the tutor sees but not shown to the student (e.g. the lesson kick-off). */

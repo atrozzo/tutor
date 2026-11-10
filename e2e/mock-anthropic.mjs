@@ -71,8 +71,20 @@ function lessonContext(body) {
     .map((l) => l.replace(/^- /, "").trim())
     .filter(Boolean);
   const student = sys.match(/<student>([^,<]*)/)?.[1] ?? "there";
-  return { topic, objectives, student };
+  const previous = sys.match(/<previous_sessions>\n[^\n]*\n([\s\S]*?)\n<\/previous_sessions>/)?.[1] ?? null;
+  return { topic, objectives, student, previous };
 }
+
+/** Notes for a summary request: names the first objective and the student's last message. */
+export function mockSummary(text) {
+  const objective = text.match(/<objectives>\n- ([^\n]*)/)?.[1] ?? "the topic";
+  const studentLines = [...text.matchAll(/^Student: (.*)$/gm)].map((m) => m[1]);
+  const last = studentLines[studentLines.length - 1] ?? "nothing yet";
+  return `- Covered: ${objective}\n- Last thing the student said: "${last.slice(0, 60)}"\n- Next: continue with the following objective`;
+}
+
+export const MOCK_WELCOME_BACK = ({ student, previous }) =>
+  `Welcome back, ${student}! Last time: ${previous.split("\n")[0].replace(/^- /, "")}. Let's carry on with the next objective. Quick check: what do you remember?`;
 
 export const MOCK_INTRO = ({ topic, objectives, student }) =>
   [
@@ -117,8 +129,11 @@ function streamChatReply(res, body, raw, failures) {
   }
   const refusal = question.includes("TRIGGER_REFUSAL");
   const help = MOCK_HELP_REPLIES.find(([start]) => question.startsWith(start));
+  const lesson = lessonContext(body);
   const reply = question.startsWith("[Lesson start]")
-    ? MOCK_INTRO(lessonContext(body))
+    ? lesson.previous
+      ? MOCK_WELCOME_BACK(lesson)
+      : MOCK_INTRO(lesson)
     : help
       ? help[1]
     : question.includes("TRIGGER_QUIZ_READY")
@@ -179,6 +194,21 @@ export function createMockAnthropic() {
       const text = userText(body);
 
       if (body.stream) return streamChatReply(res, body, raw, failures);
+
+      const system = Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : (body.system ?? "");
+      if (system.startsWith("You write short notes on a tutoring session")) {
+        return respond(res, 200, {
+          id: `msg_mock_summary_${requests.length}`,
+          type: "message",
+          role: "assistant",
+          model: body.model,
+          content: [{ type: "text", text: mockSummary(text) }],
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          stop_details: null,
+          usage: { input_tokens: Math.ceil(raw.length / 4), output_tokens: 60, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+        });
+      }
 
       if (text.includes("TRIGGER_500")) {
         return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });

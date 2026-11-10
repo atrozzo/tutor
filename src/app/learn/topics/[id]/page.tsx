@@ -6,7 +6,11 @@ import { StatusBadge } from "@/components/progress";
 import { buttonClass, Loading, PageFrame } from "@/components/ui";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth/dal";
-import { listChat } from "@/lib/chat";
+import { startFreshSessionAction } from "@/app/actions/chat";
+import { Markdown } from "@/components/Markdown";
+import { sessionsWithMessages } from "@/lib/chatSessions";
+import { formatDate } from "@/lib/format";
+import { stripMarkers } from "@/lib/lessonMarkers";
 import { getStudentTopic, type PathStatus } from "@/lib/progress";
 import { Chat } from "./Chat";
 
@@ -67,17 +71,74 @@ async function TopicOverview({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-/** The tutor chat, with the stored conversation (hidden kick-off left out of the display). */
+/**
+ * The tutor chat for the open session, with earlier sessions (and their
+ * summaries) shown above it. The hidden lesson kick-off is never displayed.
+ */
 function TopicChat({ studentId, topicId, status }: { studentId: number; topicId: number; status: PathStatus }) {
-  const history = listChat(db(), studentId, topicId);
-  const last = history[history.length - 1];
+  const all = sessionsWithMessages(db(), studentId, topicId);
+  const current = all.find((s) => s.session.endedAt === null);
+  const earlier = all.filter((s) => s.session.endedAt !== null && s.messages.some((m) => !m.hidden));
+  const messages = current?.messages ?? [];
+  const last = messages[messages.length - 1];
+  const visible = (list: typeof messages) =>
+    list.filter((m) => !m.hidden).map((m) => ({ id: m.id, role: m.role, content: m.content }));
+
   return (
-    <Chat
-      topicId={topicId}
-      initialMessages={history.filter((m) => !m.hidden).map((m) => ({ id: m.id, role: m.role, content: m.content }))}
-      conversationStarted={history.length > 0}
-      initiallyUnanswered={last?.role === "user"}
-      initiallyQuizReady={status === "quiz_pending" || status === "passed"}
-    />
+    <div className="space-y-4">
+      {earlier.length > 0 && (
+        <details className="rounded-xl border border-black/15 dark:border-white/20 px-4 py-3">
+          <summary className="cursor-pointer font-medium">
+            Earlier sessions ({earlier.length})
+          </summary>
+          <ol className="mt-3 space-y-4" aria-label="Earlier sessions">
+            {earlier.map(({ session, messages: msgs }) => (
+              <li key={session.id} className="space-y-2">
+                <p className="text-sm font-medium opacity-80">
+                  {formatDate(session.startedAt)} · {msgs.filter((m) => !m.hidden).length} messages
+                </p>
+                {session.summary && (
+                  <div className="rounded-lg bg-black/5 dark:bg-white/10 px-3 py-2 text-sm">
+                    <p className="font-medium">What you covered</p>
+                    <Markdown text={session.summary} />
+                  </div>
+                )}
+                <details className="text-sm">
+                  <summary className="cursor-pointer opacity-80">Show the conversation</summary>
+                  <div className="mt-2 space-y-2">
+                    {visible(msgs).map((m) => (
+                      <div key={m.id} className={m.role === "user" ? "text-right" : ""}>
+                        <span className="text-xs opacity-60">{m.role === "user" ? "You" : "Tutor"}</span>
+                        {m.role === "user" ? <p className="whitespace-pre-wrap">{m.content}</p> : <Markdown text={stripMarkers(m.content)} />}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+
+      <Chat
+        // A new session gets a fresh chat (and with it the tutor's welcome back).
+        key={current?.session.id ?? "new"}
+        topicId={topicId}
+        initialMessages={visible(messages)}
+        conversationStarted={messages.length > 0}
+        initiallyUnanswered={last?.role === "user"}
+        initiallyQuizReady={status === "quiz_pending" || status === "passed"}
+      />
+
+      {messages.some((m) => !m.hidden) && (
+        <form action={startFreshSessionAction} className="flex flex-wrap items-center justify-between gap-3 border-t border-black/10 dark:border-white/15 pt-3 text-sm">
+          <span className="opacity-70">Coming back another day? The tutor keeps notes of this session.</span>
+          <input type="hidden" name="topicId" value={topicId} />
+          <button type="submit" className="rounded-md border px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/10">
+            Start a fresh session
+          </button>
+        </form>
+      )}
+    </div>
   );
 }
