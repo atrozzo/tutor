@@ -1,11 +1,16 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { LogoutButton } from "@/components/LogoutButton";
 import { Loading, PageFrame } from "@/components/ui";
 import { db } from "@/db";
+import type { Subject } from "@/db/schema";
 import { listLoginProfiles } from "@/lib/auth/accounts";
 import { requireUser } from "@/lib/auth/dal";
+import { listSubjectsForParent } from "@/lib/subjects";
+import { AddSubjectForm } from "./AddSubjectForm";
+import { ArchiveButton } from "./ArchiveButton";
 
-/** Parent home. Subjects, uploads and the dashboard arrive in later stories. */
+/** Parent home: each student's subjects. Uploads and the dashboard arrive in later stories. */
 export default function AdminPage() {
   return (
     <PageFrame title="Parent area">
@@ -21,22 +26,73 @@ async function AdminHome() {
   const students = listLoginProfiles(db()).filter((p) => p.role === "student");
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex items-center justify-between gap-4">
         <p>
           Signed in as <strong>{user.displayName}</strong>
         </p>
         <LogoutButton />
       </div>
-      <section className="space-y-2">
-        <h2 className="text-lg font-semibold">Students</h2>
-        <ul className="list-disc pl-5">
-          {students.map((s) => (
-            <li key={s.id}>{s.displayName}</li>
-          ))}
-        </ul>
-        <p className="text-sm opacity-60">Subjects and uploads come next (stories S03–S06).</p>
-      </section>
+
+      {students.map((student) => {
+        const all = listSubjectsForParent(db(), student.id);
+        const active = all.filter((s) => !s.archivedAt);
+        const archived = all.filter((s) => s.archivedAt);
+        return (
+          <section key={student.id} aria-labelledby={`student-${student.id}`} className="space-y-3">
+            <h2 id={`student-${student.id}`} className="text-xl font-semibold">
+              {student.displayName}
+            </h2>
+
+            {active.length === 0 ? (
+              <p className="opacity-70">No subjects yet.</p>
+            ) : (
+              <ul className="space-y-2" aria-label={`${student.displayName}'s subjects`}>
+                {active.map((s) => (
+                  <SubjectRow key={s.id} subject={s} />
+                ))}
+              </ul>
+            )}
+
+            <AddSubjectForm studentId={student.id} studentName={student.displayName} />
+
+            {archived.length > 0 && (
+              <details className="text-sm">
+                <summary className="cursor-pointer opacity-75">Archived ({archived.length})</summary>
+                <ul className="mt-2 space-y-2" aria-label={`${student.displayName}'s archived subjects`}>
+                  {archived.map((s) => (
+                    <SubjectRow key={s.id} subject={s} />
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+        );
+      })}
     </div>
+  );
+}
+
+function SubjectRow({ subject: s }: { subject: Subject }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-black/15 dark:border-white/20 px-4 py-3">
+      <div className="min-w-0">
+        <p className="font-medium">{s.name}</p>
+        <p className="text-sm opacity-70">
+          {s.cycle} · {s.level}
+        </p>
+        {s.notes && <p className="mt-1 text-sm opacity-70 line-clamp-2">{s.notes}</p>}
+      </div>
+      <div className="flex gap-2">
+        <Link
+          href={`/admin/subjects/${s.id}`}
+          aria-label={`Edit ${s.name}`}
+          className="rounded-md border border-black/20 dark:border-white/25 px-3 py-1.5 text-sm hover:bg-black/5 dark:hover:bg-white/10"
+        >
+          Edit
+        </Link>
+        <ArchiveButton id={s.id} archived={!!s.archivedAt} label={s.name} />
+      </div>
+    </li>
   );
 }

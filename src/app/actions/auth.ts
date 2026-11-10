@@ -5,8 +5,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { HOME_FOR_ROLE } from "@/lib/auth/access";
 import { authenticate, createInitialAccounts, hasAccounts, SetupAlreadyDoneError } from "@/lib/auth/accounts";
-import { clearSessionCookie, readSessionToken, setSessionCookie } from "@/lib/auth/dal";
-import { createSession, deleteSession, purgeExpiredSessions } from "@/lib/auth/sessions";
+import { setSessionCookie } from "@/lib/auth/dal";
+import { createSession, purgeExpiredSessions } from "@/lib/auth/sessions";
 import { fieldErrors, SetupSchema, setupInputFromForm } from "@/lib/auth/validation";
 
 export type SetupState = { errors?: Record<string, string>; message?: string };
@@ -57,10 +57,4 @@ export async function loginAction(_prev: LoginState, form: FormData): Promise<Lo
   const session = createSession(db(), result.user.id);
   await setSessionCookie(session.token, session.expiresAt);
   redirect(HOME_FOR_ROLE[result.user.role]);
-}
-
-export async function logoutAction(): Promise<void> {
-  deleteSession(db(), await readSessionToken());
-  await clearSessionCookie();
-  redirect("/login");
 }

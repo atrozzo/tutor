@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import { LogoutButton } from "@/components/LogoutButton";
 import { Loading, PageFrame } from "@/components/ui";
+import { db } from "@/db";
 import { requireUser } from "@/lib/auth/dal";
+import { listActiveSubjectsForStudent } from "@/lib/subjects";
 
-/** Student home. The learning path arrives in story S07. */
+/** Student home: their own active subjects. Topics and the learning path arrive in S07. */
 export default function LearnPage() {
   return (
     <PageFrame title="My study">
@@ -16,6 +18,9 @@ export default function LearnPage() {
 
 async function StudentHome() {
   const user = await requireUser("student");
+  // Always scoped to the signed-in student: never take a student id from the request.
+  const subjects = listActiveSubjectsForStudent(db(), user.id);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
@@ -25,7 +30,26 @@ async function StudentHome() {
         </p>
         <LogoutButton />
       </div>
-      <p className="opacity-75">Your subjects will appear here once your parent adds them.</p>
+
+      <section className="space-y-3" aria-labelledby="my-subjects">
+        <h2 id="my-subjects" className="text-lg font-semibold">
+          My subjects
+        </h2>
+        {subjects.length === 0 ? (
+          <p className="opacity-75">Your subjects will appear here once your parent adds them.</p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2" aria-label="My subjects">
+            {subjects.map((s) => (
+              <li key={s.id} className="rounded-xl border border-black/15 dark:border-white/20 px-4 py-4">
+                <p className="text-lg font-medium">{s.name}</p>
+                <p className="text-sm opacity-70">
+                  {s.cycle} · {s.level}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
