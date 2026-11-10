@@ -5,6 +5,7 @@ import { chatMessages, subjects, topics, users, type ChatMessage, type ChatRole 
 import type { UsageLike } from "@/lib/ai/usage";
 import { HELP_REQUESTS } from "@/lib/helpRequests";
 import { QUIZ_READY_MARKER } from "@/lib/lessonMarkers";
+import { visibleToTutor } from "@/lib/offTopic";
 
 /** How much of the conversation is replayed to the model (history summaries come in S11). */
 export const HISTORY_LIMIT = 40;
@@ -29,11 +30,11 @@ export function appendMessage(
   topicId: number,
   role: ChatRole,
   content: string,
-  opts: { hidden?: boolean; sessionId?: number } = {},
+  opts: { hidden?: boolean; sessionId?: number; fromApp?: boolean } = {},
 ): ChatMessage {
   return db
     .insert(chatMessages)
-    .values({ studentId, topicId, role, content, hidden: opts.hidden ?? false, sessionId: opts.sessionId })
+    .values({ studentId, topicId, role, content, hidden: opts.hidden ?? false, sessionId: opts.sessionId, fromApp: opts.fromApp ?? false })
     .returning()
     .get();
 }
@@ -138,7 +139,8 @@ export function previousSessionsBlock(summaries: { endedAt: Date; summary: strin
 
 /** Append-only history as text; consecutive same-role turns are merged by the API. */
 export function historyToMessages(history: ChatMessage[]): Anthropic.Beta.BetaMessageParam[] {
-  const recent = history.slice(-HISTORY_LIMIT);
+  // Off-topic messages and the app's redirects never reach the model (S13).
+  const recent = history.filter(visibleToTutor).slice(-HISTORY_LIMIT);
   // The conversation must start with the student.
   const start = recent.findIndex((m) => m.role === "user");
   return start < 0 ? [] : recent.slice(start).map((m) => ({ role: m.role, content: m.content }));

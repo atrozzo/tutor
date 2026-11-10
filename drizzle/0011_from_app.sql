@@ -1,0 +1,1 @@
+ALTER TABLE `chat_messages` ADD `from_app` integer DEFAULT false NOT NULL;
