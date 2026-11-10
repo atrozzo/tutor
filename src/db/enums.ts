@@ -37,3 +37,7 @@ export type TopicStatus = (typeof TOPIC_STATUSES)[number];
 /** State of the AI topic breakdown for a subject. */
 export const TOPIC_GEN_STATUSES = ["idle", "running", "failed"] as const;
 export type TopicGenStatus = (typeof TOPIC_GEN_STATUSES)[number];
+
+/** A student's progress on one topic (S07). "not_started" is implied by having no row. */
+export const PROGRESS_STATUSES = ["in_progress", "quiz_pending", "passed"] as const;
+export type ProgressStatus = (typeof PROGRESS_STATUSES)[number];
