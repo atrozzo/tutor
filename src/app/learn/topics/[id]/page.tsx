@@ -6,7 +6,9 @@ import { StatusBadge } from "@/components/progress";
 import { buttonClass, Loading, PageFrame } from "@/components/ui";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth/dal";
+import { listChat } from "@/lib/chat";
 import { getStudentTopic } from "@/lib/progress";
+import { Chat } from "./Chat";
 
 /** A topic's overview. The tutor conversation (S09) and the quiz (S15) plug in here. */
 export default function TopicPage(props: PageProps<"/learn/topics/[id]">) {
@@ -59,15 +61,10 @@ async function TopicOverview({ params }: { params: Promise<{ id: string }> }) {
           </button>
         </form>
       ) : (
-        <div className="space-y-3 rounded-xl bg-black/5 dark:bg-white/10 px-4 py-4">
-          <p>Your tutor for this topic is being prepared. Lessons and quizzes arrive in the next updates.</p>
-          <form action={startTopicAction}>
-            <input type="hidden" name="topicId" value={topic.id} />
-            <button type="submit" className={buttonClass}>
-              Continue this topic
-            </button>
-          </form>
-        </div>
+        <Chat
+          topicId={topic.id}
+          initialMessages={listChat(db(), user.id, topic.id).map((m) => ({ id: m.id, role: m.role, content: m.content }))}
+        />
       )}
     </div>
   );

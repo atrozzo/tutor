@@ -91,6 +91,17 @@ npm run dev               # http://localhost:3000, data stored in ./data
 
 **Tests and AI:** unit and browser tests never call the real API. `e2e/mock-anthropic.mjs` is a local stand-in for the Messages API, and the app is pointed at it with `ANTHROPIC_BASE_URL`. The real SDK still builds the requests and parses the responses.
 
+## Tutor chat
+
+- On a started topic, the student chats with the tutor. `POST /api/topics/:id/chat` saves the message and **streams** Claude's reply back as newline-delimited JSON (`user`, `delta`…, `done` or `error`). If the browser goes away, the Claude stream is aborted.
+- Request layout, for prompt caching:
+  1. fixed tutor rules
+  2. the topic context (student, subject, objectives, topic material), marked `cache_control: ephemeral`
+  3. the conversation as **plain text** (`TUTOR_MODEL`, effort `low`, refusal fallback on)
+- History is **append-only and text-only**. Replaying text without thinking blocks keeps every request valid under the API's conversation (history-editing) check.
+- Replies render as **Markdown** with tables and **KaTeX** maths (`$…$` inline, `$$…$$` display; a one-line `$$…$$` is turned into display maths). Raw HTML is never rendered.
+- **Enter** sends and **Shift+Enter** adds a line. Errors show a friendly message with **Retry**, which answers the same stored question again without duplicating it. A declined request becomes a normal reply that steers back to the topic.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

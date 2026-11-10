@@ -41,3 +41,7 @@ export type TopicGenStatus = (typeof TOPIC_GEN_STATUSES)[number];
 /** A student's progress on one topic (S07). "not_started" is implied by having no row. */
 export const PROGRESS_STATUSES = ["in_progress", "quiz_pending", "passed"] as const;
 export type ProgressStatus = (typeof PROGRESS_STATUSES)[number];
+
+/** Who wrote a chat message (S08). */
+export const CHAT_ROLES = ["user", "assistant"] as const;
+export type ChatRole = (typeof CHAT_ROLES)[number];

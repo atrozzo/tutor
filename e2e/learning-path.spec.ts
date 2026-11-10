@@ -89,7 +89,8 @@ test("home lists subjects; a subject shows its topics in order, all not started"
   await asLuca(page);
   const card = page.getByRole("link", { name: /^Science/ });
   await expect(card).toContainText("0 of 4 topics passed");
-  await expect(page.getByRole("link", { name: /^Continue/ })).toHaveCount(0);
+  // Other test files may leave Luca mid-way through another subject; nothing in Science is started yet.
+  await expect(page.getByRole("link", { name: /^Continue.*Science/ })).toHaveCount(0);
 
   await card.click();
   await expect(page).toHaveURL(new RegExp(`/learn/subjects/${subjectId}$`));
@@ -128,7 +129,7 @@ test("each topic shows its status and best score", async ({ page }) => {
          quiz_attempts = excluded.quiz_attempts, last_activity_at = excluded.last_activity_at, passed_at = excluded.passed_at`,
     );
     upsert.run(LUCA.name, t1, "passed", 85, 2, now - 600, now - 500, now - 500);
-    upsert.run(LUCA.name, t2, "quiz_pending", 60, 1, now - 400, now - 100, null);
+    upsert.run(LUCA.name, t2, "quiz_pending", 60, 1, now - 400, now + 5, null); // newest activity of all
     void t3;
     void t4;
   });
