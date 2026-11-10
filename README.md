@@ -64,6 +64,13 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - **5 wrong tries** lock that account for 5 minutes, which protects short PINs from guessing.
 - Access is checked on the server for every page and action (`src/lib/auth/dal.ts`). Students can't open `/admin`, and the parent is sent from student pages back to `/admin`.
 
+## Program material uploads
+
+- On a subject's page the parent uploads PDF, Word (`.docx`), `.txt` or `.md` files, **up to 50 MB each**, several at a time, with a progress bar.
+- Each file is sent as its own `PUT /api/subjects/:id/documents` request and **streamed to disk** (never held in memory). Files are stored as `DATA_DIR/uploads/<subjectId>/<random-uuid>.<ext>`, and the original name is only shown in the list.
+- The server checks the **content**, not just the name: PDFs must start with `%PDF-`, `.docx` must be a ZIP, and text must be UTF-8. Empty files and the same file uploaded twice to a subject are refused.
+- Uploads deliberately use a route handler outside `proxy.ts`. Next.js buffers proxied request bodies and silently truncates them at 10 MB, and server actions are limited to 1 MB.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

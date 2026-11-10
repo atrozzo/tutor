@@ -6,6 +6,7 @@ import { db } from "@/db";
 import type { Subject } from "@/db/schema";
 import { listLoginProfiles } from "@/lib/auth/accounts";
 import { requireUser } from "@/lib/auth/dal";
+import { documentCounts } from "@/lib/documents";
 import { listSubjectsForParent } from "@/lib/subjects";
 import { AddSubjectForm } from "./AddSubjectForm";
 import { ArchiveButton } from "./ArchiveButton";
@@ -24,6 +25,7 @@ export default function AdminPage() {
 async function AdminHome() {
   const user = await requireUser("parent");
   const students = listLoginProfiles(db()).filter((p) => p.role === "student");
+  const fileCounts = documentCounts(db());
 
   return (
     <div className="space-y-8">
@@ -49,7 +51,7 @@ async function AdminHome() {
             ) : (
               <ul className="space-y-2" aria-label={`${student.displayName}'s subjects`}>
                 {active.map((s) => (
-                  <SubjectRow key={s.id} subject={s} />
+                  <SubjectRow key={s.id} subject={s} files={fileCounts.get(s.id) ?? 0} />
                 ))}
               </ul>
             )}
@@ -61,7 +63,7 @@ async function AdminHome() {
                 <summary className="cursor-pointer opacity-75">Archived ({archived.length})</summary>
                 <ul className="mt-2 space-y-2" aria-label={`${student.displayName}'s archived subjects`}>
                   {archived.map((s) => (
-                    <SubjectRow key={s.id} subject={s} />
+                    <SubjectRow key={s.id} subject={s} files={fileCounts.get(s.id) ?? 0} />
                   ))}
                 </ul>
               </details>
@@ -73,13 +75,13 @@ async function AdminHome() {
   );
 }
 
-function SubjectRow({ subject: s }: { subject: Subject }) {
+function SubjectRow({ subject: s, files }: { subject: Subject; files: number }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-black/15 dark:border-white/20 px-4 py-3">
       <div className="min-w-0">
         <p className="font-medium">{s.name}</p>
         <p className="text-sm opacity-70">
-          {s.cycle} · {s.level}
+          {s.cycle} · {s.level} · {files === 0 ? "no files yet" : files === 1 ? "1 file" : `${files} files`}
         </p>
         {s.notes && <p className="mt-1 text-sm opacity-70 line-clamp-2">{s.notes}</p>}
       </div>

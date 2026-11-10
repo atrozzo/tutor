@@ -22,6 +22,13 @@
       "when": 1794322083789,
       "tag": "0002_subjects",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1794322795089,
+      "tag": "0003_documents",
+      "breakpoints": true
     }
   ]
 }

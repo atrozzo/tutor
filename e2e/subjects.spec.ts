@@ -50,7 +50,7 @@ test("the parent renames a subject and changes its level", async ({ page }) => {
   await signIn(page, PARENT.name, PARENT.password);
   await page.getByRole("link", { name: "Edit Maths" }).click();
   await expect(page).toHaveURL(/\/admin\/subjects\/\d+$/);
-  await expect(page.getByText(`For ${LUCA.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(new RegExp(`^For ${LUCA.name}`))).toBeVisible();
 
   // Next keeps recently visited pages mounted but hidden, so scope to the edit form.
   const form = page.locator("form", { has: page.getByRole("button", { name: "Save changes" }) });

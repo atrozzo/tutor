@@ -13,3 +13,15 @@ export const SUBJECT_CYCLES = ["Junior Cycle", "Leaving Cert"] as const;
 export const SUBJECT_LEVELS = ["Higher", "Ordinary", "Common", "Foundation"] as const;
 export type SubjectCycle = (typeof SUBJECT_CYCLES)[number];
 export type SubjectLevel = (typeof SUBJECT_LEVELS)[number];
+
+/** Program material formats the parent can upload. */
+export const DOCUMENT_KINDS = ["pdf", "docx", "txt", "md"] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+
+/** Per-file upload limit (story S04). */
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+/** File extensions accepted for upload (checked again on the server, by content). */
+export const UPLOAD_EXTENSIONS = [".pdf", ".docx", ".txt", ".md"] as const;
+export const UNSUPPORTED_UPLOAD_MESSAGE =
+  "Only PDF, Word (.docx), text (.txt) and Markdown (.md) files can be uploaded.";
