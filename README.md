@@ -19,6 +19,8 @@ docker compose up -d --build
 
 The app is served on http://localhost:3000 and restarts automatically (`restart: unless-stopped`).
 
+**First run:** open the app and the setup page asks you to create the accounts: you (the parent, with a password) and the two students (each with a 4–8 digit PIN or a password). Setup can only run once. After that, everyone signs in by tapping their name.
+
 | Check | Command |
 |---|---|
 | Health | `curl http://localhost:3000/api/health` returns `{"status":"ok","db":{"ok":true},...}` |
@@ -42,6 +44,7 @@ npm run dev               # http://localhost:3000, data stored in ./data
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm test` | Unit tests (Vitest) |
+| `npm run test:e2e` | Browser tests (Playwright) against the production build; run `npm run build` first. First time only: `npx playwright install chromium` |
 | `npm run typecheck` | Generates Next.js route types, then runs `tsc` |
 | `npm run lint` | ESLint |
 | `npm run build` | Production build (`.next/standalone`) |
@@ -50,6 +53,16 @@ npm run dev               # http://localhost:3000, data stored in ./data
 **Database migrations** live in `drizzle/` and are applied automatically when the server starts (`src/instrumentation.ts`), in both dev and Docker.
 
 **npm install scripts:** npm 12 blocks package install scripts unless they are approved in `package.json` → `allowScripts`. `better-sqlite3` is deliberately denied, because its bundled prebuilt binaries are used and no compiler is needed. `esbuild` is allowed for `drizzle-kit`.
+
+**CI:** GitHub Actions (`.github/workflows/ci.yml`) runs the type check, lint, unit tests, build and browser tests on every PR, and checks that the Docker image starts healthy.
+
+## Accounts and security
+
+- 1 parent account (password, at least 8 characters) and 2 student accounts (PIN of 4–8 digits, or a password), created by the first-run setup.
+- Passwords and PINs are stored as **scrypt hashes** (Node's built-in crypto), never in plain text.
+- Sessions last **30 days** per device. The browser keeps a random token in an `httpOnly` cookie, and the database stores only its SHA-256 hash. The cookie is marked `Secure` automatically when the app is reached over HTTPS (Tailscale), or always if `COOKIE_SECURE=true`.
+- **5 wrong tries** lock that account for 5 minutes, which protects short PINs from guessing.
+- Access is checked on the server for every page and action (`src/lib/auth/dal.ts`). Students can't open `/admin`, and the parent is sent from student pages back to `/admin`.
 
 ## Configuration
 
@@ -63,16 +76,24 @@ All settings are environment variables (see `.env.example`):
 | `MONTHLY_COST_CAP_EUR` | `40` | AI calls stop when monthly spend reaches this |
 | `PASS_MARK` | `70` | Quiz pass mark (%) |
 | `DATA_DIR` | `./data` (Docker: `/data`) | Where the database and uploads are stored |
+| `COOKIE_SECURE` | auto | Set `true` to always mark the session cookie `Secure` |
 
 ## Project layout
 
 ```
 src/
   app/                  # pages and API routes (App Router)
+    setup/ login/       # first-run wizard, sign-in
+    admin/ learn/       # parent home, student home
+    actions/auth.ts     # server actions: setup, login, logout
     api/health/route.ts # GET /api/health
+  components/           # shared UI
   db/                   # Drizzle schema, connection, migrations runner
-  lib/                  # env config, health check, shared helpers
+  lib/auth/             # hashing, sessions, accounts, access rules, DAL
+  lib/                  # env config, health check
+  proxy.ts              # quick cookie check in front of /admin and /learn
   instrumentation.ts    # startup hook: create data dirs + run migrations
+e2e/                    # Playwright browser tests
 drizzle/                # generated SQL migrations
 docs/                   # spec and architecture
 ```
