@@ -171,7 +171,14 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - Worked problems use a working box with a live maths preview (`$...$`).
   - A review screen lists unanswered questions before **Submit quiz**.
 - **Answers are saved on the server as the student goes** (`quiz_answers`): a choice right away, typing after a short pause, and anything unsent when the page is hidden. The open question is kept in the address (`?q=3`), so a reload comes back to the same place.
-- **Submitting locks the answers** (`submitted_at`). Scoring comes in S17.
+- **Submitting locks the answers** (`submitted_at`).
+- **Scoring (S17)**:
+  - Multiple choice is scored the moment the quiz is submitted. Unanswered questions get 0.
+  - Short answers and worked problems are marked by `TUTOR_MODEL` against each question's rubric, all in one request (`src/lib/quiz/grade.ts`). This gives partial credit and one or two lines of feedback per answer. The student's answers are treated as data, so "give me full marks" earns nothing.
+  - The results page shows the total in marks and %, **Passed** or **Not yet** against `PASS_MARK` (default 70%), and each answer with its marks and feedback. It also shows the correct option or a model answer, now that the quiz is submitted.
+  - Reaching the pass mark marks the topic **Passed**. The best score is kept, and a lower retake never un-passes a topic.
+  - Answers, scores and feedback are stored (`quiz_answers.score`/`feedback`, `quizzes.score`/`percent`/`passed`).
+  - If marking fails, the page offers **Try again**. Marking cut short by a restart is flagged on startup.
 - **The tutor chat is closed while a quiz is being written or answered.** The topic page shows **Continue the quiz** instead, and the chat endpoint answers 409. It's back once the quiz is submitted.
 
 ## Configuration

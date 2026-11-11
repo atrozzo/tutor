@@ -2,24 +2,17 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { startQuizAction } from "@/app/actions/quiz";
-import { Markdown } from "@/components/Markdown";
 import { RefreshWhilePending } from "@/components/RefreshWhilePending";
 import { buttonClass, Loading, PageFrame } from "@/components/ui";
-import type { QuestionKind } from "@/db/schema";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth/dal";
-import { formatDate } from "@/lib/format";
 import { getStudentTopic } from "@/lib/progress";
-import { studentQuiz } from "@/lib/quiz/service";
+import { loadEnv } from "@/lib/env";
+import { quizResults, studentQuiz } from "@/lib/quiz/service";
 import { QuizRunner } from "./QuizRunner";
+import { Results } from "./Results";
 
-const KIND_LABEL: Record<QuestionKind, string> = {
-  multiple_choice: "Multiple choice",
-  short_answer: "Short answer",
-  worked_problem: "Worked problem",
-};
-
-/** The end-of-topic quiz: written (S15), answered one question at a time (S16), scored in S17. */
+/** The end-of-topic quiz: written (S15), answered one question at a time (S16), then scored with feedback (S17). */
 export default function QuizPage(props: PageProps<"/learn/topics/[id]/quiz">) {
   return (
     <PageFrame title="Quiz">
@@ -48,6 +41,7 @@ async function QuizView({
   const topic = Number.isInteger(id) ? getStudentTopic(db(), user.id, id) : undefined;
   if (!topic) notFound();
   const quiz = studentQuiz(db(), user.id, topic.id);
+  const results = quizResults(db(), user.id, topic.id);
   const locked = topic.status !== "quiz_pending" && topic.status !== "passed";
 
   return (
@@ -72,31 +66,8 @@ async function QuizView({
           <p role="alert">The quiz couldn&apos;t be written: {quiz.error}</p>
           <TryForm topicId={topic.id} label="Try again" />
         </div>
-      ) : quiz.status === "submitted" ? (
-        <section aria-label="Your answers" className="space-y-4">
-          <p role="status" className="rounded-lg border-2 border-green-600 bg-green-500/10 px-4 py-3">
-            Quiz submitted{quiz.submittedAt ? ` on ${formatDate(quiz.submittedAt)}` : ""}. Well done! Your score and feedback will
-            appear here in the next update. The tutor chat is open again.
-          </p>
-          <ol className="space-y-3">
-            {quiz.questions.map((q) => {
-              const a = quiz.answers[q.id];
-              const given = q.options ? (a?.selectedOption != null ? q.options[a.selectedOption] : null) : a?.text;
-              return (
-                <li key={q.id} aria-label={`Question ${q.position}`} className="space-y-1 rounded-xl border border-black/15 dark:border-white/20 px-4 py-3">
-                  <p className="text-sm opacity-70">
-                    Question {q.position} · {KIND_LABEL[q.kind]}
-                  </p>
-                  <Markdown text={q.prompt} />
-                  <div className="rounded-lg bg-black/5 dark:bg-white/10 px-3 py-2 text-sm">
-                    <p className="text-xs font-medium opacity-70">Your answer</p>
-                    {given ? <Markdown text={q.options ? given : given.replace(/\n/g, "  \n")} /> : <p className="italic opacity-70">Not answered</p>}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
+      ) : results ? (
+        <Results results={results} passMark={loadEnv().PASS_MARK} />
       ) : (
         <QuizRunner
           key={quiz.id}

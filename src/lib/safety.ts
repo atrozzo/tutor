@@ -44,6 +44,12 @@ const FRAME_TAGS = [
   "student_message",
   "material",
   "transcript",
+  "previous_questions",
+  "question",
+  "prompt",
+  "rubric",
+  "model_answer",
+  "student_answer",
 ];
 const FRAME_TAG_RE = new RegExp(`<(\\/?\\s*)(${FRAME_TAGS.join("|")})(?=[\\s>/])`, "gi");
 

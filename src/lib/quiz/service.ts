@@ -1,11 +1,13 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { MAX_ANSWER_CHARS, quizAnswers, quizQuestions, quizzes, topicProgress, type QuestionKind, type Quiz } from "@/db/schema";
 import { describeAiError } from "@/lib/ai/client";
 import { logUsage } from "@/lib/ai/usage";
 import { getTutorContext } from "@/lib/chat";
+import { recordQuizResult } from "@/lib/progress";
 import { requestQuiz } from "./generate";
+import { GradingError, requestGrades, type OpenAnswer } from "./grade";
 
 /** End-of-topic quizzes (S15): created on request, generated in the background, stored with their keys. */
 
@@ -232,14 +234,178 @@ export function saveAnswer(db: Db, studentId: number, quizId: number, questionId
     .run();
 }
 
-/** Hand the quiz in: answers are locked from now on. Unanswered questions are allowed (they score 0). */
+/**
+ * Hand the quiz in: answers are locked from now on. Multiple choice is scored at
+ * once; every unanswered question gets 0 with a note. Open answers are marked
+ * next by gradeQuiz. Unanswered questions are allowed.
+ */
 export function submitQuiz(db: Db, studentId: number, quizId: number, now: Date = new Date()): Quiz {
-  const quiz = db
+  return db.transaction((tx) => {
+    const quiz = tx
+      .update(quizzes)
+      .set({ status: "submitted", submittedAt: now, gradeError: null })
+      .where(and(eq(quizzes.id, quizId), eq(quizzes.studentId, studentId), eq(quizzes.status, "ready")))
+      .returning()
+      .get();
+    if (!quiz) throw new QuizError("This quiz can't be submitted.");
+    // better-sqlite3 runs one synchronous connection, so `db` reads inside the transaction.
+    for (const { question, answer } of questionsWithAnswers(db, quizId)) {
+      if (!answer || (answer.selectedOption === null && !answer.text?.trim())) {
+        tx.insert(quizAnswers)
+          .values({ questionId: question.id, quizId, updatedAt: now, score: 0, feedback: "Not answered." })
+          .onConflictDoUpdate({ target: quizAnswers.questionId, set: { score: 0, feedback: "Not answered." } })
+          .run();
+      } else if (question.kind === "multiple_choice") {
+        const right = answer.selectedOption === question.correctOption;
+        tx.update(quizAnswers)
+          .set({ score: right ? 1 : 0, feedback: right ? "Correct." : "Not quite." })
+          .where(eq(quizAnswers.questionId, question.id))
+          .run();
+      }
+    }
+    return quiz;
+  });
+}
+
+function questionsWithAnswers(db: Db, quizId: number) {
+  return db
+    .select({ question: quizQuestions, answer: quizAnswers })
+    .from(quizQuestions)
+    .leftJoin(quizAnswers, eq(quizAnswers.questionId, quizQuestions.id))
+    .where(eq(quizQuestions.quizId, quizId))
+    .orderBy(asc(quizQuestions.position))
+    .all();
+}
+
+// ---------------------------------------------------------------- marking (S17)
+
+export type GradeDeps = QuizDeps & { passMark: number };
+
+/**
+ * Mark the open answers of a submitted quiz with the AI, then total the score,
+ * decide Passed / Not yet against the pass mark and update the topic's progress.
+ * Never throws: a failure is kept on the quiz so the student can try again.
+ */
+export async function gradeQuiz(db: Db, quizId: number, deps: GradeDeps): Promise<"graded" | "failed"> {
+  const now = deps.now ?? (() => new Date());
+  const quiz = db.select().from(quizzes).where(eq(quizzes.id, quizId)).get();
+  if (!quiz || quiz.status !== "submitted") return "failed";
+  try {
+    const context = getTutorContext(db, quiz.studentId, quiz.topicId);
+    if (!context) throw new QuizError("This topic isn't available any more.");
+    const rows = questionsWithAnswers(db, quizId);
+    const open: OpenAnswer[] = rows
+      .filter(({ question, answer }) => question.kind !== "multiple_choice" && answer?.text?.trim() && answer.score === null)
+      .map(({ question, answer }) => ({
+        number: question.position,
+        kind: question.kind,
+        prompt: question.prompt,
+        maxMarks: question.maxMarks,
+        rubric: question.rubric,
+        modelAnswer: question.modelAnswer,
+        answer: answer!.text!,
+      }));
+    const grades = await requestGrades(deps.client(), {
+      model: deps.model,
+      subject: context.subjectName,
+      topic: context.topicTitle,
+      answers: open,
+      onUsage: (usage, model) => logUsage(db, { feature: "grading", model, usage, studentId: quiz.studentId }),
+    });
+
+    db.transaction((tx) => {
+      for (const g of grades) {
+        const question = rows.find((r) => r.question.position === g.number)!.question;
+        tx.update(quizAnswers).set({ score: g.score, feedback: g.feedback }).where(eq(quizAnswers.questionId, question.id)).run();
+      }
+      const marked = questionsWithAnswers(db, quizId);
+      const score = marked.reduce((sum, r) => sum + (r.answer?.score ?? 0), 0);
+      const maxScore = marked.reduce((sum, r) => sum + r.question.maxMarks, 0);
+      const percent = maxScore > 0 ? Math.round((score / maxScore) * 100) : 0;
+      const passed = percent >= deps.passMark;
+      tx.update(quizzes)
+        .set({ status: "graded", score, maxScore, percent, passed, gradedAt: now(), gradeError: null })
+        .where(eq(quizzes.id, quizId))
+        .run();
+      recordQuizResult(db, quiz.studentId, quiz.topicId, percent, deps.passMark, now());
+    });
+    return "graded";
+  } catch (err) {
+    const message = err instanceof QuizError || err instanceof GradingError ? err.message : describeAiError(err);
+    db.update(quizzes).set({ gradeError: message }).where(eq(quizzes.id, quizId)).run();
+    return "failed";
+  }
+}
+
+/** "Try again" after marking failed: clears the error. Returns false if there's nothing to retry. */
+export function retryGrading(db: Db, studentId: number, quizId: number): boolean {
+  const res = db
     .update(quizzes)
-    .set({ status: "submitted", submittedAt: now })
-    .where(and(eq(quizzes.id, quizId), eq(quizzes.studentId, studentId), eq(quizzes.status, "ready")))
-    .returning()
-    .get();
-  if (!quiz) throw new QuizError("This quiz can't be submitted.");
-  return quiz;
+    .set({ gradeError: null })
+    .where(and(eq(quizzes.id, quizId), eq(quizzes.studentId, studentId), eq(quizzes.status, "submitted")))
+    .run();
+  return res.changes > 0;
+}
+
+/** On startup, marking cut short by a restart can't finish: let the student try again. */
+export function resetInterruptedGrading(db: Db): void {
+  db.update(quizzes)
+    .set({ gradeError: "The app restarted before your answers were marked. Try again." })
+    .where(and(eq(quizzes.status, "submitted"), isNull(quizzes.gradeError)))
+    .run();
+}
+
+export type ResultQuestion = StudentQuestion & {
+  correctOption: number | null;
+  modelAnswer: string;
+  answer: StudentAnswer | null;
+  score: number | null;
+  feedback: string | null;
+};
+
+export type QuizResults = {
+  id: number;
+  attempt: number;
+  status: "submitted" | "graded";
+  submittedAt: Date | null;
+  gradeError: string | null;
+  score: number | null;
+  maxScore: number;
+  percent: number | null;
+  passed: boolean | null;
+  questions: ResultQuestion[];
+};
+
+/**
+ * Results of the student's latest quiz on a topic, once submitted: answers,
+ * marks and feedback, and now the answer keys too. Undefined before submission.
+ */
+export function quizResults(db: Db, studentId: number, topicId: number): QuizResults | undefined {
+  const quiz = latestQuiz(db, studentId, topicId);
+  if (!quiz || (quiz.status !== "submitted" && quiz.status !== "graded")) return undefined;
+  const questions = questionsWithAnswers(db, quiz.id).map(({ question: q, answer: a }) => ({
+    id: q.id,
+    position: q.position,
+    kind: q.kind,
+    prompt: q.prompt,
+    options: q.options,
+    maxMarks: q.maxMarks,
+    correctOption: q.correctOption,
+    modelAnswer: q.modelAnswer,
+    answer: a && (a.selectedOption !== null || a.text) ? { selectedOption: a.selectedOption, text: a.text } : null,
+    score: a?.score ?? null,
+    feedback: a?.feedback ?? null,
+  }));
+  return {
+    id: quiz.id,
+    attempt: quiz.attempt,
+    status: quiz.status,
+    submittedAt: quiz.submittedAt,
+    gradeError: quiz.gradeError,
+    score: quiz.score,
+    maxScore: quiz.maxScore ?? questions.reduce((sum, q) => sum + q.maxMarks, 0),
+    percent: quiz.percent,
+    passed: quiz.passed,
+    questions,
+  };
 }

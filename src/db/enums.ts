@@ -51,10 +51,10 @@ export const GUARD_VERDICTS = ["on_topic", "off_topic", "unsafe", "wellbeing"] a
 export type GuardVerdict = (typeof GUARD_VERDICTS)[number];
 
 /**
- * State of an end-of-topic quiz: being written, failed, ready (being answered, S16)
- * or submitted (answers locked; scored in S17).
+ * State of an end-of-topic quiz: being written, failed, ready (being answered, S16),
+ * submitted (answers locked, open answers being marked) or graded (S17).
  */
-export const QUIZ_STATUSES = ["generating", "ready", "failed", "submitted"] as const;
+export const QUIZ_STATUSES = ["generating", "ready", "failed", "submitted", "graded"] as const;
 export type QuizStatus = (typeof QUIZ_STATUSES)[number];
 
 /** The three question types (S15). */

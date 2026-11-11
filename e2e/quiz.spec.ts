@@ -139,7 +139,7 @@ test("one question per screen: choose, type, show working with a maths preview, 
   const total = await nav.getByRole("button").count();
   await nav.getByRole("button", { name: new RegExp(`^Question ${total}`) }).click();
   await expect(question(total)).toContainText("Worked problem");
-  await question(total).getByLabel("Your working").fill("$x + 3 = 7$\n$x = 7 - 3$\n$x = 4$");
+  await question(total).getByLabel("Your working").fill("$x + 3 = 7$\n$x = 7 - 3$\n$x = 4$ TRIGGER_GRADE_FAIL");
   const preview = question(total).getByRole("region", { name: "Preview" });
   await expect(preview.locator(".katex")).toHaveCount(3);
   await expect(question(total).locator('[data-save-state="saved"]')).toBeVisible();
@@ -160,7 +160,7 @@ test("answers and the open question survive a reload", async ({ page }) => {
   await expect(question(1).getByLabel("Option B")).toBeChecked();
 });
 
-test("the review screen lists unanswered questions; submitting locks the answers and reopens the tutor", async ({ page }) => {
+test("submitting scores multiple choice at once, marks written answers with feedback, and shows the total", async ({ page }) => {
   await openTopic(page);
   await page.goto(`${topicUrl}/quiz`);
   await expect(page.getByText(/^Question 1 of \d+$/)).toBeVisible();
@@ -174,15 +174,35 @@ test("the review screen lists unanswered questions; submitting locks the answers
   await expect(page.getByRole("note")).toContainText(`${total - 3} questions aren't answered yet`);
   await page.getByRole("button", { name: "Submit quiz" }).click();
 
-  await expect(page.getByRole("status")).toContainText("Quiz submitted", { timeout: 10_000 });
+  // Multiple choice is marked at once; the stand-in API fails the first marking of the written answers.
   const answers = page.getByRole("region", { name: "Your answers" });
-  await expect(answers.getByRole("listitem", { name: "Question 1" })).toContainText("The right idea");
-  await expect(answers.getByRole("listitem", { name: "Question 2" })).toContainText("Front, top and side views.");
-  await expect(answers.getByRole("listitem", { name: "Question 3" })).toContainText("Not answered");
+  await expect(answers.getByRole("listitem", { name: "Question 1" })).toContainText("1 / 1");
+  await expect(answers.getByRole("listitem", { name: "Question 1" })).toContainText("Your answer · Correct answer");
+  await expect(answers.getByRole("listitem", { name: "Question 3" })).toContainText("0 / 1");
   await expect(page.getByRole("button", { name: "Submit quiz" })).toHaveCount(0);
+  await expect(page.locator("main").getByRole("alert")).toContainText("Your written answers couldn't be marked", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Try again" }).click();
 
-  // The chat is back.
+  // Open answers: half marks from the stand-in (1 of 2 each), with feedback. 3 of 11 marks in all.
+  const score = page.getByRole("region", { name: "Score" });
+  await expect(score).toBeVisible({ timeout: 20_000 });
+  await expect(score).toContainText("27%");
+  await expect(score).toContainText("3 out of 11 marks");
+  await expect(score).toContainText("Not yet");
+  await expect(score).toContainText("You need 70% to pass");
+  const q2 = answers.getByRole("listitem", { name: "Question 2" });
+  await expect(q2).toContainText("1 / 2");
+  await expect(q2).toContainText("Front, top and side views.");
+  await expect(q2.getByRole("note", { name: "Feedback" })).toContainText("Mock feedback for question 2: 1 of 2.");
+  await q2.getByText("A good answer").click();
+  await expect(q2).toContainText("A clear answer to");
+  await expect(answers.getByRole("listitem", { name: "Question 4" })).toContainText("0 / 2");
+  await expect(answers.getByRole("listitem", { name: "Question 4" })).toContainText("Not answered");
+
+  // The topic shows the score, and the chat is back.
   await page.goto(topicUrl);
+  await expect(page.getByText("Best quiz score 27%")).toBeVisible();
+  await expect(page.getByText("Quiz pending").first()).toBeVisible();
   await expect(page.getByLabel("Your message")).toBeEnabled();
   await expect(page.getByText("Your quiz is open")).toHaveCount(0);
 });

@@ -94,6 +94,21 @@ export function mockQuiz(text, firstTry) {
   return { questions };
 }
 
+/**
+ * Marks for open answers (S17): full marks if the answer contains GRADE_FULL, none
+ * for GRADE_ZERO, otherwise half (rounded down), each with a line of feedback.
+ */
+export function mockGrades(text) {
+  const grades = [];
+  for (const m of text.matchAll(/<question number="(\d+)" marks="(\d+)"[^>]*>[\s\S]*?<student_answer>\n([\s\S]*?)\n<\/student_answer>/g)) {
+    const marks = Number(m[2]);
+    const answer = m[3];
+    const score = answer.includes("GRADE_FULL") ? marks : answer.includes("GRADE_ZERO") ? 0 : Math.floor(marks / 2);
+    grades.push({ question: Number(m[1]), score, feedback: `Mock feedback for question ${m[1]}: ${score} of ${marks}.` });
+  }
+  return { grades };
+}
+
 function userText(body) {
   const parts = [];
   for (const msg of body.messages ?? []) {
@@ -295,6 +310,24 @@ export function createMockAnthropic() {
           stop_sequence: null,
           stop_details: null,
           usage: { input_tokens: Math.ceil(raw.length / 4), output_tokens: 60, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+        });
+      }
+
+      if (system.startsWith("You mark a secondary-school student's answers")) {
+        if (text.includes("TRIGGER_GRADE_FAIL") && (failures.get("grade") ?? 0) < 3) {
+          failures.set("grade", (failures.get("grade") ?? 0) + 1);
+          return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
+        }
+        return respond(res, 200, {
+          id: `msg_mock_grade_${requests.length}`,
+          type: "message",
+          role: "assistant",
+          model: body.model,
+          content: [{ type: "text", text: JSON.stringify(mockGrades(text)) }],
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          stop_details: null,
+          usage: { input_tokens: Math.ceil(raw.length / 4), output_tokens: 200, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
         });
       }
 
