@@ -50,10 +50,16 @@ export type ChatRole = (typeof CHAT_ROLES)[number];
 export const GUARD_VERDICTS = ["on_topic", "off_topic", "unsafe", "wellbeing"] as const;
 export type GuardVerdict = (typeof GUARD_VERDICTS)[number];
 
-/** State of an end-of-topic quiz (S15). Answering and scoring come in S16-S17. */
-export const QUIZ_STATUSES = ["generating", "ready", "failed"] as const;
+/**
+ * State of an end-of-topic quiz: being written, failed, ready (being answered, S16)
+ * or submitted (answers locked; scored in S17).
+ */
+export const QUIZ_STATUSES = ["generating", "ready", "failed", "submitted"] as const;
 export type QuizStatus = (typeof QUIZ_STATUSES)[number];
 
 /** The three question types (S15). */
 export const QUESTION_KINDS = ["multiple_choice", "short_answer", "worked_problem"] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
+
+/** Longest answer a student can give to one question (S16). */
+export const MAX_ANSWER_CHARS = 5000;

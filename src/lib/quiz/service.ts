@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { quizQuestions, quizzes, topicProgress, type QuestionKind, type Quiz } from "@/db/schema";
+import { MAX_ANSWER_CHARS, quizAnswers, quizQuestions, quizzes, topicProgress, type QuestionKind, type Quiz } from "@/db/schema";
 import { describeAiError } from "@/lib/ai/client";
 import { logUsage } from "@/lib/ai/usage";
 import { getTutorContext } from "@/lib/chat";
@@ -42,7 +42,8 @@ function requireQuizUnlocked(db: Db, studentId: number, topicId: number): void {
 export function startQuiz(db: Db, studentId: number, topicId: number, now: Date = new Date()): { quiz: Quiz; generate: boolean } {
   requireQuizUnlocked(db, studentId, topicId);
   const current = latestQuiz(db, studentId, topicId);
-  if (current?.status === "ready" || current?.status === "generating") return { quiz: current, generate: false };
+  // Being written, being answered, or submitted (the retake comes after the review, S18).
+  if (current && current.status !== "failed") return { quiz: current, generate: false };
   if (current?.status === "failed") {
     const quiz = db
       .update(quizzes)
@@ -128,12 +129,17 @@ export type StudentQuestion = {
   maxMarks: number;
 };
 
+export type StudentAnswer = { selectedOption: number | null; text: string | null };
+
 export type StudentQuiz = {
   id: number;
   attempt: number;
   status: Quiz["status"];
   error: string | null;
+  submittedAt: Date | null;
   questions: StudentQuestion[];
+  /** The student's saved answers, by question id. */
+  answers: Record<number, StudentAnswer>;
 };
 
 /**
@@ -157,5 +163,83 @@ export function studentQuiz(db: Db, studentId: number, topicId: number): Student
     .where(eq(quizQuestions.quizId, quiz.id))
     .orderBy(asc(quizQuestions.position))
     .all();
-  return { id: quiz.id, attempt: quiz.attempt, status: quiz.status, error: quiz.error, questions };
+  const answers: Record<number, StudentAnswer> = {};
+  for (const a of db
+    .select({ questionId: quizAnswers.questionId, selectedOption: quizAnswers.selectedOption, text: quizAnswers.text })
+    .from(quizAnswers)
+    .where(eq(quizAnswers.quizId, quiz.id))
+    .all()) {
+    answers[a.questionId] = { selectedOption: a.selectedOption, text: a.text };
+  }
+  return {
+    id: quiz.id,
+    attempt: quiz.attempt,
+    status: quiz.status,
+    error: quiz.error,
+    submittedAt: quiz.submittedAt,
+    questions,
+    answers,
+  };
+}
+
+// ---------------------------------------------------------------- answering (S16)
+
+/** While a quiz is being written or answered, the tutor chat is closed. */
+export function quizInProgress(db: Db, studentId: number, topicId: number): boolean {
+  const status = latestQuiz(db, studentId, topicId)?.status;
+  return status === "generating" || status === "ready";
+}
+
+export type AnswerInput = { selectedOption: number } | { text: string };
+
+/** The question, if it belongs to an open (unsubmitted) quiz of this student. */
+function openQuestion(db: Db, studentId: number, quizId: number, questionId: number) {
+  const row = db
+    .select({ kind: quizQuestions.kind, options: quizQuestions.options, status: quizzes.status })
+    .from(quizQuestions)
+    .innerJoin(quizzes, eq(quizzes.id, quizQuestions.quizId))
+    .where(and(eq(quizQuestions.id, questionId), eq(quizzes.id, quizId), eq(quizzes.studentId, studentId)))
+    .get();
+  if (!row) throw new QuizError("Question not found.");
+  if (row.status !== "ready") throw new QuizError("This quiz has been submitted: answers can't be changed.");
+  return row;
+}
+
+/**
+ * Save (or clear) the student's answer to one question, as they go. An empty
+ * text clears the answer. Only while the quiz is open.
+ */
+export function saveAnswer(db: Db, studentId: number, quizId: number, questionId: number, input: AnswerInput, now: Date = new Date()): void {
+  const question = openQuestion(db, studentId, quizId, questionId);
+  let values: { selectedOption: number | null; text: string | null };
+  if (question.kind === "multiple_choice") {
+    if (!("selectedOption" in input) || !Number.isInteger(input.selectedOption) || input.selectedOption < 0 || input.selectedOption >= (question.options?.length ?? 0)) {
+      throw new QuizError("Choose one of the options.");
+    }
+    values = { selectedOption: input.selectedOption, text: null };
+  } else {
+    if (!("text" in input)) throw new QuizError("Write your answer.");
+    if (input.text.length > MAX_ANSWER_CHARS) throw new QuizError(`Answers can be up to ${MAX_ANSWER_CHARS} characters.`);
+    if (!input.text.trim()) {
+      db.delete(quizAnswers).where(eq(quizAnswers.questionId, questionId)).run();
+      return;
+    }
+    values = { selectedOption: null, text: input.text };
+  }
+  db.insert(quizAnswers)
+    .values({ questionId, quizId, ...values, updatedAt: now })
+    .onConflictDoUpdate({ target: quizAnswers.questionId, set: { ...values, updatedAt: now } })
+    .run();
+}
+
+/** Hand the quiz in: answers are locked from now on. Unanswered questions are allowed (they score 0). */
+export function submitQuiz(db: Db, studentId: number, quizId: number, now: Date = new Date()): Quiz {
+  const quiz = db
+    .update(quizzes)
+    .set({ status: "submitted", submittedAt: now })
+    .where(and(eq(quizzes.id, quizId), eq(quizzes.studentId, studentId), eq(quizzes.status, "ready")))
+    .returning()
+    .get();
+  if (!quiz) throw new QuizError("This quiz can't be submitted.");
+  return quiz;
 }

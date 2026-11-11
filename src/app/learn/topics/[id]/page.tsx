@@ -12,6 +12,7 @@ import { sessionsWithMessages } from "@/lib/chatSessions";
 import { formatDate } from "@/lib/format";
 import { stripMarkers } from "@/lib/lessonMarkers";
 import { getStudentTopic, type PathStatus } from "@/lib/progress";
+import { quizInProgress } from "@/lib/quiz/service";
 import { Chat } from "./Chat";
 
 /** A topic's overview. The tutor conversation (S09) and the quiz (S15) plug in here. */
@@ -64,6 +65,15 @@ async function TopicOverview({ params }: { params: Promise<{ id: string }> }) {
             Start this topic
           </button>
         </form>
+      ) : quizInProgress(db(), user.id, topic.id) ? (
+        // The tutor is closed while the quiz is being written or answered (S16).
+        <div role="region" aria-label="Quiz" className="space-y-2 rounded-xl border-2 border-blue-600 bg-blue-500/10 px-4 py-4">
+          <p className="text-lg font-semibold">Your quiz is open</p>
+          <p className="text-sm opacity-80">The tutor chat is back once you&apos;ve submitted it.</p>
+          <Link href={`/learn/topics/${topic.id}/quiz`} className={`${buttonClass} inline-block`}>
+            Continue the quiz
+          </Link>
+        </div>
       ) : (
         <TopicChat studentId={user.id} topicId={topic.id} status={topic.status} />
       )}

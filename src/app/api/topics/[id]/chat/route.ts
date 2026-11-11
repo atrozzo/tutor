@@ -20,6 +20,7 @@ import { offTopicStreak, redirectText } from "@/lib/offTopic";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { hasQuizReady } from "@/lib/lessonMarkers";
 import { markQuizPending, startTopic } from "@/lib/progress";
+import { quizInProgress } from "@/lib/quiz/service";
 import { LEAK_REPLY, leaksRules, unsafeReply, wellbeingReply } from "@/lib/safety";
 
 const Body = z.union([
@@ -50,6 +51,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
   const topicId = Number((await ctx.params).id);
   const context = Number.isInteger(topicId) ? getTutorContext(db(), user.id, topicId) : undefined;
   if (!context) return Response.json({ error: "Topic not found." }, { status: 404 });
+
+  // The tutor is closed while the quiz is being written or answered (S16).
+  if (quizInProgress(db(), user.id, topicId)) {
+    return Response.json({ error: "Finish your quiz first: the tutor is back once you've submitted it." }, { status: 409 });
+  }
 
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) {

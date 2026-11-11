@@ -1,0 +1,316 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { saveAnswerAction, submitQuizAction } from "@/app/actions/quiz";
+import { Markdown } from "@/components/Markdown";
+import { buttonClass, inputClass } from "@/components/ui";
+import { useHydrated } from "@/components/useHydrated";
+import type { QuestionKind } from "@/db/enums";
+import type { StudentAnswer, StudentQuestion } from "@/lib/quiz/service";
+
+const KIND_LABEL: Record<QuestionKind, string> = {
+  multiple_choice: "Multiple choice",
+  short_answer: "Short answer",
+  worked_problem: "Worked problem",
+};
+const MAX_CHARS = 5000;
+const SAVE_DELAY_MS = 500;
+
+type SaveState = "saved" | "saving" | "error";
+
+function answered(a: StudentAnswer | undefined): boolean {
+  return !!a && (a.selectedOption !== null || !!a.text?.trim());
+}
+
+/**
+ * Answer the quiz one question per screen (S16): progress, back/next, a review
+ * screen, then submit. Every change is saved on the server as the student goes,
+ * so answers survive a reload; the open question is kept in the address (?q=3).
+ */
+export function QuizRunner({
+  quizId,
+  questions,
+  initialAnswers,
+  initialIndex,
+}: {
+  quizId: number;
+  questions: StudentQuestion[];
+  initialAnswers: Record<number, StudentAnswer>;
+  /** 0-based; questions.length is the review screen. */
+  initialIndex: number;
+}) {
+  const hydrated = useHydrated();
+  const [index, setIndex] = useState(Math.min(Math.max(initialIndex, 0), questions.length));
+  const [answers, setAnswers] = useState(initialAnswers);
+  const [saveState, setSaveState] = useState<Record<number, SaveState>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const pending = useRef(new Map<number, { answer: { selectedOption: number } | { text: string }; timer?: ReturnType<typeof setTimeout> }>());
+
+  const total = questions.length;
+  const reviewing = index === total;
+  const question = questions[index];
+  const answeredCount = questions.filter((q) => answered(answers[q.id])).length;
+
+  // Keep the open question in the address, so a reload comes back to it.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("q", String(index + 1));
+    window.history.replaceState(window.history.state, "", url);
+  }, [index]);
+
+  const save = useCallback(
+    async (questionId: number) => {
+      const entry = pending.current.get(questionId);
+      if (!entry) return true;
+      clearTimeout(entry.timer);
+      pending.current.delete(questionId);
+      setSaveState((s) => ({ ...s, [questionId]: "saving" }));
+      try {
+        const result = await saveAnswerAction(quizId, questionId, entry.answer);
+        if (!result.ok) {
+          setError(result.error);
+          setSaveState((s) => ({ ...s, [questionId]: "error" }));
+          return false;
+        }
+        // A newer change may be waiting; it shows "saving" until it's sent.
+        if (!pending.current.has(questionId)) setSaveState((s) => ({ ...s, [questionId]: "saved" }));
+        return true;
+      } catch {
+        // Offline or the server restarted: keep the answer and try again on the next move.
+        pending.current.set(questionId, { answer: entry.answer });
+        setSaveState((s) => ({ ...s, [questionId]: "error" }));
+        return false;
+      }
+    },
+    [quizId],
+  );
+
+  const saveAll = useCallback(async () => {
+    const results = await Promise.all([...pending.current.keys()].map((id) => save(id)));
+    return results.every(Boolean);
+  }, [save]);
+
+  // Send anything not yet saved when the page is hidden or closed.
+  useEffect(() => {
+    const flush = () => void saveAll();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", flush);
+    };
+  }, [saveAll]);
+
+  function change(q: StudentQuestion, answer: { selectedOption: number } | { text: string }) {
+    setError(null);
+    setAnswers((a) => ({
+      ...a,
+      [q.id]: "selectedOption" in answer ? { selectedOption: answer.selectedOption, text: null } : { selectedOption: null, text: answer.text },
+    }));
+    const previous = pending.current.get(q.id);
+    clearTimeout(previous?.timer);
+    setSaveState((s) => ({ ...s, [q.id]: "saving" }));
+    // A choice is saved at once; typing is saved after a short pause.
+    const delay = "selectedOption" in answer ? 0 : SAVE_DELAY_MS;
+    pending.current.set(q.id, { answer, timer: setTimeout(() => void save(q.id), delay) });
+  }
+
+  async function go(to: number) {
+    if (question) await save(question.id);
+    setError(null);
+    setIndex(to);
+  }
+
+  async function submit() {
+    setSubmitting(true);
+    setError(null);
+    if (!(await saveAll())) {
+      setError((e) => e ?? "Some answers couldn't be saved. Check your connection and try again.");
+      setSubmitting(false);
+      return;
+    }
+    const result = await submitQuizAction(quizId);
+    if (!result.ok) {
+      setError(result.error);
+      setSubmitting(false);
+    }
+    // On success the page re-renders as submitted.
+  }
+
+  const state = question ? saveState[question.id] : undefined;
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <p className="flex justify-between text-sm font-medium">
+          <span>{reviewing ? "Review your answers" : `Question ${index + 1} of ${total}`}</span>
+          <span className="opacity-70">
+            {answeredCount} of {total} answered
+          </span>
+        </p>
+        <div
+          role="progressbar"
+          aria-label="Quiz progress"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={answeredCount}
+          className="h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/15"
+        >
+          <div className="h-full bg-blue-600 transition-all" style={{ width: `${(answeredCount / total) * 100}%` }} />
+        </div>
+        <nav aria-label="Questions" className="flex flex-wrap gap-1.5">
+          {questions.map((q, i) => (
+            <button
+              key={q.id}
+              type="button"
+              onClick={() => go(i)}
+              disabled={!hydrated || submitting}
+              aria-current={i === index ? "step" : undefined}
+              aria-label={`Question ${i + 1}${answered(answers[q.id]) ? ", answered" : ""}`}
+              className={`h-8 w-8 rounded-full border text-sm ${
+                i === index ? "border-blue-600 ring-2 ring-blue-500" : "border-black/20 dark:border-white/25"
+              } ${answered(answers[q.id]) ? "bg-blue-600 text-white" : ""}`}
+            >
+              {i + 1}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {question ? (
+        <section aria-label={`Question ${index + 1}`} className="space-y-3 rounded-xl border border-black/15 dark:border-white/20 px-4 py-4">
+          <p className="text-sm opacity-70">
+            {KIND_LABEL[question.kind]} · {question.maxMarks} {question.maxMarks === 1 ? "mark" : "marks"}
+          </p>
+          <Markdown text={question.prompt} />
+          <AnswerInput question={question} answer={answers[question.id]} disabled={!hydrated || submitting} onChange={(a) => change(question, a)} />
+          <p className="text-xs opacity-70" aria-live="polite" data-save-state={state ?? "idle"}>
+            {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? "Not saved yet — it will be retried." : " "}
+          </p>
+        </section>
+      ) : (
+        <section aria-label="Review" className="space-y-3">
+          <ol className="space-y-2">
+            {questions.map((q, i) => (
+              <li key={q.id} className="flex items-center justify-between gap-3 rounded-lg border border-black/10 dark:border-white/15 px-3 py-2">
+                <span>
+                  Question {i + 1} · {KIND_LABEL[q.kind]}
+                </span>
+                <span className={answered(answers[q.id]) ? "text-green-700 dark:text-green-400" : "font-medium text-amber-700 dark:text-amber-400"}>
+                  {answered(answers[q.id]) ? "Answered" : "Not answered"}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {answeredCount < total && (
+            <p role="note">
+              {total - answeredCount} {total - answeredCount === 1 ? "question isn't" : "questions aren't"} answered yet. You can go back,
+              or submit anyway (unanswered questions get no marks).
+            </p>
+          )}
+          <p className="text-sm opacity-80">Once you submit, your answers can&apos;t be changed.</p>
+        </section>
+      )}
+
+      {error && (
+        <p role="alert" className="text-red-700 dark:text-red-400">
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-wrap justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => go(index - 1)}
+          disabled={!hydrated || index === 0 || submitting}
+          className="rounded-lg border px-5 py-3 disabled:opacity-40"
+        >
+          Back
+        </button>
+        {reviewing ? (
+          <button type="button" onClick={submit} disabled={!hydrated || submitting} className={buttonClass}>
+            {submitting ? "Submitting…" : "Submit quiz"}
+          </button>
+        ) : (
+          <button type="button" onClick={() => go(index + 1)} disabled={!hydrated || submitting} className={buttonClass}>
+            {index === total - 1 ? "Review answers" : "Next"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AnswerInput({
+  question,
+  answer,
+  disabled,
+  onChange,
+}: {
+  question: StudentQuestion;
+  answer: StudentAnswer | undefined;
+  disabled: boolean;
+  onChange: (a: { selectedOption: number } | { text: string }) => void;
+}) {
+  if (question.kind === "multiple_choice" && question.options) {
+    return (
+      <fieldset className="space-y-2">
+        <legend className="sr-only">Choose one answer</legend>
+        {question.options.map((option, i) => (
+          <label
+            key={i}
+            className="flex cursor-pointer items-start gap-3 rounded-lg border border-black/15 dark:border-white/20 px-3 py-2 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-600/10"
+          >
+            <input
+              type="radio"
+              name={`q${question.id}`}
+              value={i}
+              checked={answer?.selectedOption === i}
+              onChange={() => onChange({ selectedOption: i })}
+              disabled={disabled}
+              aria-label={`Option ${String.fromCharCode(65 + i)}`}
+              className="mt-1.5"
+            />
+            <span className="font-medium">{String.fromCharCode(65 + i)}.</span>
+            <span className="flex-1">
+              <Markdown text={option} />
+            </span>
+          </label>
+        ))}
+      </fieldset>
+    );
+  }
+
+  const text = answer?.text ?? "";
+  const worked = question.kind === "worked_problem";
+  return (
+    <div className="space-y-2">
+      <label htmlFor={`answer-${question.id}`} className="block font-medium">
+        {worked ? "Your working" : "Your answer"}
+      </label>
+      {worked && (
+        <p id={`hint-${question.id}`} className="text-sm opacity-75">
+          Write each step on its own line. For maths use dollar signs, e.g. $x^2 + 3 = 7$.
+        </p>
+      )}
+      <textarea
+        id={`answer-${question.id}`}
+        value={text}
+        onChange={(e) => onChange({ text: e.target.value })}
+        disabled={disabled}
+        maxLength={MAX_CHARS}
+        rows={worked ? 10 : 4}
+        aria-describedby={worked ? `hint-${question.id}` : undefined}
+        className={`${inputClass} ${worked ? "font-mono text-sm" : ""}`}
+      />
+      {worked && text.trim() && (
+        <div role="region" aria-label="Preview" className="rounded-lg bg-black/5 dark:bg-white/10 px-3 py-2">
+          <p className="text-xs font-medium opacity-70">Preview</p>
+          {/* Each line of working on its own line. */}
+          <Markdown text={text.replace(/\n/g, "  \n")} />
+        </div>
+      )}
+    </div>
+  );
+}

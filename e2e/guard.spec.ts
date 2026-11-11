@@ -115,5 +115,7 @@ test("if the check can't be done, the message doesn't reach the tutor; Retry che
 
   await alert.getByRole("button", { name: "Retry" }).click();
   await expect(conversation(page).locator('[data-role="assistant"]')).toHaveCount(repliesBefore + 1, { timeout: 15_000 });
-  expect(stored("TRIGGER_GUARD_FAIL how does clay hold water?")).toMatchObject({ guard_verdict: "on_topic" });
+  // The reply bubble appears while the request is still running: wait for it to finish.
+  await expect(page.locator('[data-streaming="true"]')).toHaveCount(0, { timeout: 15_000 });
+  await expect.poll(() => stored("TRIGGER_GUARD_FAIL how does clay hold water?")?.guard_verdict).toBe("on_topic");
 });

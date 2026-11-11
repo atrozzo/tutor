@@ -13,11 +13,14 @@ import { normaliseQuiz, QuizGenerationError, QuizPlanSchema, quizUserContent, re
 import {
   latestQuiz,
   QuizError,
+  quizInProgress,
   resetInterruptedQuizzes,
   runQuizGeneration,
+  saveAnswer,
   startQuiz,
   startRetake,
   studentQuiz,
+  submitQuiz,
 } from "./service";
 
 const mock = createMockAnthropic();
@@ -222,5 +225,65 @@ describe("quizzes for a student", () => {
     const { db, sofia, topic } = await setup();
     expect(() => startQuiz(db, sofia.id, topic.id)).toThrow(/Topic not found/);
     expect(getTutorContext(db, sofia.id, topic.id)).toBeUndefined();
+  });
+});
+
+describe("answering a quiz (S16)", () => {
+  async function readyQuiz() {
+    const ctx = await setup();
+    markQuizPending(ctx.db, ctx.luca.id, ctx.topic.id);
+    const { quiz } = startQuiz(ctx.db, ctx.luca.id, ctx.topic.id);
+    await runQuizGeneration(ctx.db, quiz.id, ctx.deps);
+    const view = studentQuiz(ctx.db, ctx.luca.id, ctx.topic.id)!;
+    const mc = view.questions.find((q) => q.kind === "multiple_choice")!;
+    const open = view.questions.find((q) => q.kind === "short_answer")!;
+    return { ...ctx, quiz, mc, open };
+  }
+
+  it("closes the tutor chat while the quiz is being written or answered", async () => {
+    const { db, luca, topic, deps } = await setup();
+    markQuizPending(db, luca.id, topic.id);
+    expect(quizInProgress(db, luca.id, topic.id)).toBe(false);
+    const { quiz } = startQuiz(db, luca.id, topic.id);
+    expect(quizInProgress(db, luca.id, topic.id)).toBe(true);
+    await runQuizGeneration(db, quiz.id, deps);
+    expect(quizInProgress(db, luca.id, topic.id)).toBe(true);
+    submitQuiz(db, luca.id, quiz.id);
+    expect(quizInProgress(db, luca.id, topic.id)).toBe(false);
+  });
+
+  it("saves answers as the student goes, and they come back on reload", async () => {
+    const { db, luca, topic, quiz, mc, open } = await readyQuiz();
+    saveAnswer(db, luca.id, quiz.id, mc.id, { selectedOption: 2 });
+    saveAnswer(db, luca.id, quiz.id, mc.id, { selectedOption: 1 });
+    saveAnswer(db, luca.id, quiz.id, open.id, { text: "Leaves make food" });
+    expect(studentQuiz(db, luca.id, topic.id)!.answers).toEqual({
+      [mc.id]: { selectedOption: 1, text: null },
+      [open.id]: { selectedOption: null, text: "Leaves make food" },
+    });
+    // Clearing the text clears the answer.
+    saveAnswer(db, luca.id, quiz.id, open.id, { text: "   " });
+    expect(Object.keys(studentQuiz(db, luca.id, topic.id)!.answers)).toEqual([String(mc.id)]);
+  });
+
+  it("checks each answer fits its question", async () => {
+    const { db, luca, quiz, mc, open } = await readyQuiz();
+    expect(() => saveAnswer(db, luca.id, quiz.id, mc.id, { selectedOption: 9 })).toThrow(/Choose one of the options/);
+    expect(() => saveAnswer(db, luca.id, quiz.id, mc.id, { text: "B" })).toThrow(/Choose one of the options/);
+    expect(() => saveAnswer(db, luca.id, quiz.id, open.id, { selectedOption: 0 })).toThrow(/Write your answer/);
+    expect(() => saveAnswer(db, luca.id, quiz.id, open.id, { text: "x".repeat(5001) })).toThrow(/up to 5000/);
+  });
+
+  it("only the student's own open quiz can be answered; submitting locks it", async () => {
+    const { db, luca, sofia, topic, quiz, mc } = await readyQuiz();
+    expect(() => saveAnswer(db, sofia.id, quiz.id, mc.id, { selectedOption: 1 })).toThrow(/Question not found/);
+    expect(() => submitQuiz(db, sofia.id, quiz.id)).toThrow(QuizError);
+
+    const submitted = submitQuiz(db, luca.id, quiz.id, new Date("2026-11-11T10:00:00Z"));
+    expect(submitted).toMatchObject({ status: "submitted", submittedAt: new Date("2026-11-11T10:00:00Z") });
+    expect(() => saveAnswer(db, luca.id, quiz.id, mc.id, { selectedOption: 1 })).toThrow(/has been submitted/);
+    expect(() => submitQuiz(db, luca.id, quiz.id)).toThrow(/can't be submitted/);
+    // Taking the quiz again shows the submitted one (the retake comes after the review, S18).
+    expect(startQuiz(db, luca.id, topic.id)).toMatchObject({ generate: false, quiz: { id: quiz.id } });
   });
 });
