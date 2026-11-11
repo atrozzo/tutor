@@ -296,6 +296,8 @@ export const quizzes = sqliteTable(
     error: text("error"),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
     readyAt: integer("ready_at", { mode: "timestamp" }),
+    /** When the student submitted their answers (S16); answers are locked from then on. */
+    submittedAt: integer("submitted_at", { mode: "timestamp" }),
   },
   (t) => [index("quizzes_student_topic_idx").on(t.studentId, t.topicId)],
 );
@@ -329,3 +331,23 @@ export const quizQuestions = sqliteTable(
 );
 
 export type QuizQuestion = typeof quizQuestions.$inferSelect;
+
+/**
+ * A student's answer to one quiz question (S16), saved as they go so it survives
+ * a reload. Scores and feedback are added in S17.
+ */
+export const quizAnswers = sqliteTable("quiz_answers", {
+  questionId: integer("question_id")
+    .primaryKey()
+    .references(() => quizQuestions.id, { onDelete: "cascade" }),
+  quizId: integer("quiz_id")
+    .notNull()
+    .references(() => quizzes.id, { onDelete: "cascade" }),
+  /** Multiple choice: index of the chosen option. */
+  selectedOption: integer("selected_option"),
+  /** Short answer / worked problem: the student's text. */
+  text: text("text"),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+export type QuizAnswer = typeof quizAnswers.$inferSelect;

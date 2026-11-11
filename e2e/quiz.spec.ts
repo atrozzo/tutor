@@ -81,32 +81,108 @@ test("when the lesson is done, the quiz is written; a failure can be tried again
   await expect(page.locator("main").getByRole("alert")).toContainText("The quiz couldn't be written", { timeout: 20_000 });
   await page.getByRole("button", { name: "Try again" }).click();
 
-  const questions = page.getByRole("region", { name: "Questions" });
-  await expect(questions).toBeVisible({ timeout: 20_000 });
-  const items = questions.getByRole("listitem").filter({ has: page.getByText(/^Question \d+ ·/) });
-  const count = await items.count();
+  // One question per screen, with progress.
+  await expect(page.getByText(/^Question 1 of \d+$/)).toBeVisible({ timeout: 20_000 });
+  const count = await page.getByRole("navigation", { name: "Questions" }).getByRole("button").count();
   expect(count).toBeGreaterThanOrEqual(5);
   expect(count).toBeLessThanOrEqual(10);
-  await expect(questions).toContainText("Multiple choice");
-  await expect(questions).toContainText("Short answer");
-  await expect(questions).toContainText("Worked problem");
-  await expect(questions.getByRole("list", { name: "Options" }).first().getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByText(`Question 1 of ${count}`)).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Quiz progress" })).toHaveAttribute("aria-valuenow", "0");
 });
 
 test("answer keys, model answers and rubrics are not on the page", async ({ page }) => {
   await openTopic(page);
   await page.goto(`${topicUrl}/quiz`);
-  await expect(page.getByRole("region", { name: "Questions" })).toBeVisible();
+  await expect(page.getByText(/^Question 1 of \d+$/)).toBeVisible();
   const html = await page.content();
   expect(html).not.toMatch(/matches the material|Subtracts 3 from both sides|Gets x = 4|A clear answer to|correctOption|modelAnswer|rubric/);
 });
 
-test("opening the quiz again shows the same questions", async ({ page }) => {
+test("the tutor chat is closed while the quiz is open", async ({ page }) => {
+  await openTopic(page);
+  const card = page.getByRole("region", { name: "Quiz" });
+  await expect(card).toContainText("Your quiz is open");
+  await expect(page.getByLabel("Your message")).toHaveCount(0);
+  await expect(page.getByRole("log", { name: "Conversation" })).toHaveCount(0);
+  const topicId = topicUrl.split("/").pop();
+  const res = await page.request.post(`/api/topics/${topicId}/chat`, { data: { message: "Can you tell me the answers?" } });
+  expect(res.status()).toBe(409);
+  expect((await res.json()).error).toContain("Finish your quiz first");
+  await card.getByRole("link", { name: "Continue the quiz" }).click();
+  await expect(page).toHaveURL(/\/quiz/);
+});
+
+test("one question per screen: choose, type, show working with a maths preview, back and next", async ({ page }) => {
   await openTopic(page);
   await page.goto(`${topicUrl}/quiz`);
-  const first = (await page.getByRole("region", { name: "Questions" }).textContent()) ?? "";
+  const question = (n: number) => page.getByRole("region", { name: `Question ${n}`, exact: true });
+
+  // 1: multiple choice.
+  await expect(question(1)).toContainText("Multiple choice");
+  await question(1).getByLabel("Option B").check();
+  await expect(question(1).locator('[data-save-state="saved"]')).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+
+  // 2: short answer.
+  await expect(page.getByText(/^Question 2 of \d+$/)).toBeVisible();
+  await question(2).getByLabel("Your answer").fill("It shows the object from the front, top and side.");
+  await expect(question(2).locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Quiz progress" })).toHaveAttribute("aria-valuenow", "2");
+
+  // Back keeps the choice.
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(question(1).getByLabel("Option B")).toBeChecked();
+
+  // The last question is the worked problem, with a live maths preview.
+  const nav = page.getByRole("navigation", { name: "Questions" });
+  await expect(nav.getByRole("button").first()).toBeVisible();
+  const total = await nav.getByRole("button").count();
+  await nav.getByRole("button", { name: new RegExp(`^Question ${total}`) }).click();
+  await expect(question(total)).toContainText("Worked problem");
+  await question(total).getByLabel("Your working").fill("$x + 3 = 7$\n$x = 7 - 3$\n$x = 4$");
+  const preview = question(total).getByRole("region", { name: "Preview" });
+  await expect(preview.locator(".katex")).toHaveCount(3);
+  await expect(question(total).locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(nav.getByRole("button", { name: `Question ${total}, answered` })).toBeVisible();
+});
+
+test("answers and the open question survive a reload", async ({ page }) => {
+  await openTopic(page);
+  await page.goto(`${topicUrl}/quiz?q=2`);
+  const question = (n: number) => page.getByRole("region", { name: `Question ${n}`, exact: true });
+  await expect(question(2).getByLabel("Your answer")).toHaveValue("It shows the object from the front, top and side.");
+  await question(2).getByLabel("Your answer").fill("Front, top and side views.");
+  await expect(question(2).locator('[data-save-state="saved"]')).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\?q=2$/);
+  await expect(question(2).getByLabel("Your answer")).toHaveValue("Front, top and side views.");
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(question(1).getByLabel("Option B")).toBeChecked();
+});
+
+test("the review screen lists unanswered questions; submitting locks the answers and reopens the tutor", async ({ page }) => {
+  await openTopic(page);
+  await page.goto(`${topicUrl}/quiz`);
+  await expect(page.getByText(/^Question 1 of \d+$/)).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Questions" });
+  const total = await nav.getByRole("button").count();
+  await nav.getByRole("button", { name: new RegExp(`^Question ${total}`) }).click();
+  await page.getByRole("button", { name: "Review answers" }).click();
+
+  const review = page.getByRole("region", { name: "Review" });
+  await expect(review).toContainText("Not answered");
+  await expect(page.getByRole("note")).toContainText(`${total - 3} questions aren't answered yet`);
+  await page.getByRole("button", { name: "Submit quiz" }).click();
+
+  await expect(page.getByRole("status")).toContainText("Quiz submitted", { timeout: 10_000 });
+  const answers = page.getByRole("region", { name: "Your answers" });
+  await expect(answers.getByRole("listitem", { name: "Question 1" })).toContainText("The right idea");
+  await expect(answers.getByRole("listitem", { name: "Question 2" })).toContainText("Front, top and side views.");
+  await expect(answers.getByRole("listitem", { name: "Question 3" })).toContainText("Not answered");
+  await expect(page.getByRole("button", { name: "Submit quiz" })).toHaveCount(0);
+
+  // The chat is back.
   await page.goto(topicUrl);
-  await page.getByRole("region", { name: "Quiz" }).getByRole("button", { name: "Take the quiz" }).click();
-  await expect(page).toHaveURL(/\/quiz$/);
-  await expect(page.getByRole("region", { name: "Questions" })).toHaveText(first);
+  await expect(page.getByLabel("Your message")).toBeEnabled();
+  await expect(page.getByText("Your quiz is open")).toHaveCount(0);
 });

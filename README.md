@@ -165,7 +165,14 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - Questions, **answer keys, model answers and marking rubrics** are generated together with structured output and stored (`quizzes`, `quiz_questions`). The app checks the rules: number of questions, objective coverage, at least two kinds, valid options, a rubric for open questions, and no repeats. If the first quiz breaks a rule, the model gets one more try with the problems listed.
 - **Keys never reach the student before submission.** The student's view (`studentQuiz`) only selects question text, options and marks.
 - **Retakes ask new questions.** Earlier questions are sent as `<previous_questions>`, and any repeat is rejected. The retake button arrives with results in S18.
-- Answering one question at a time comes in S16, and scoring in S17. For now the quiz page lists the questions.
+- **Taking the quiz (S16)**: one question per screen.
+  - It shows "Question 3 of 7", a progress bar, numbered question buttons, and Back/Next.
+  - Multiple choice uses option buttons. Short answers use a text box.
+  - Worked problems use a working box with a live maths preview (`$...$`).
+  - A review screen lists unanswered questions before **Submit quiz**.
+- **Answers are saved on the server as the student goes** (`quiz_answers`): a choice right away, typing after a short pause, and anything unsent when the page is hidden. The open question is kept in the address (`?q=3`), so a reload comes back to the same place.
+- **Submitting locks the answers** (`submitted_at`). Scoring comes in S17.
+- **The tutor chat is closed while a quiz is being written or answered.** The topic page shows **Continue the quiz** instead, and the chat endpoint answers 409. It's back once the quiz is submitted.
 
 ## Configuration
 
