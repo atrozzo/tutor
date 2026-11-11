@@ -10,7 +10,7 @@ import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { stripMarkers } from "@/lib/lessonMarkers";
 
 type Msg = { id: number; role: "user" | "assistant"; content: string };
-type Body = { message: string } | { retry: true } | { start: true } | { help: HelpKind };
+type Body = { message: string } | { retry: true } | { start: true } | { help: HelpKind } | { review: number };
 
 const MAX_CHARS = 4000;
 
@@ -20,6 +20,7 @@ export function Chat({
   conversationStarted,
   initiallyUnanswered,
   initiallyQuizReady,
+  reviewQuizId,
 }: {
   topicId: number;
   /** Visible messages only (the hidden lesson kick-off is left out). */
@@ -29,6 +30,8 @@ export function Chat({
   /** Whether the stored conversation ends with a question the tutor hasn't answered. */
   initiallyUnanswered: boolean;
   initiallyQuizReady: boolean;
+  /** Start this (empty) conversation as a review of the quiz's mistakes instead of the lesson intro (S18). */
+  reviewQuizId?: number;
 }) {
   const [messages, setMessages] = useState<Msg[]>(initialMessages);
   const [draft, setDraft] = useState("");
@@ -104,11 +107,12 @@ export function Chat({
     }
   }
 
-  // A brand-new conversation starts with the tutor's introduction to the topic.
+  // A brand-new conversation starts with the tutor's introduction to the topic,
+  // or with the review of the quiz's mistakes.
   useEffect(() => {
     if (!hydrated || started.current) return;
     started.current = true;
-    void talk({ start: true });
+    void talk(reviewQuizId ? { review: reviewQuizId } : { start: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 

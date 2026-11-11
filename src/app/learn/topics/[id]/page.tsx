@@ -12,7 +12,7 @@ import { sessionsWithMessages } from "@/lib/chatSessions";
 import { formatDate } from "@/lib/format";
 import { stripMarkers } from "@/lib/lessonMarkers";
 import { getStudentTopic, type PathStatus } from "@/lib/progress";
-import { quizInProgress } from "@/lib/quiz/service";
+import { listAttempts, quizInProgress, reviewableQuiz, scoreSummary } from "@/lib/quiz/service";
 import { Chat } from "./Chat";
 
 /** A topic's overview. The tutor conversation (S09) and the quiz (S15) plug in here. */
@@ -20,17 +20,27 @@ export default function TopicPage(props: PageProps<"/learn/topics/[id]">) {
   return (
     <PageFrame title="Topic">
       <Suspense fallback={<Loading />}>
-        <TopicOverview params={props.params} />
+        <TopicOverview params={props.params} searchParams={props.searchParams} />
       </Suspense>
     </PageFrame>
   );
 }
 
-async function TopicOverview({ params }: { params: Promise<{ id: string }> }) {
+async function TopicOverview({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await requireUser("student");
   const id = Number((await params).id);
   const topic = Number.isInteger(id) ? getStudentTopic(db(), user.id, id) : undefined;
   if (!topic) notFound();
+  const { best, latest } = scoreSummary(listAttempts(db(), user.id, topic.id));
+  // ?review=<quizId> from "Review my mistakes" (S18).
+  const review = Number((await searchParams).review);
+  const reviewQuizId = Number.isInteger(review) && reviewableQuiz(db(), user.id, topic.id, review) ? review : undefined;
 
   return (
     <div className="space-y-5">
@@ -43,7 +53,11 @@ async function TopicOverview({ params }: { params: Promise<{ id: string }> }) {
         </h2>
         <p className="flex flex-wrap items-center gap-2">
           <StatusBadge status={topic.status} />
-          {topic.bestScore !== null && <span className="text-sm opacity-80">Best quiz score {topic.bestScore}%</span>}
+          {best !== null && (
+            <span className="text-sm opacity-80">
+              Best quiz score {best}%{latest !== null && latest !== best ? ` · latest ${latest}%` : ""}
+            </span>
+          )}
         </p>
       </header>
 
@@ -75,7 +89,7 @@ async function TopicOverview({ params }: { params: Promise<{ id: string }> }) {
           </Link>
         </div>
       ) : (
-        <TopicChat studentId={user.id} topicId={topic.id} status={topic.status} />
+        <TopicChat studentId={user.id} topicId={topic.id} status={topic.status} reviewQuizId={reviewQuizId} />
       )}
     </div>
   );
@@ -85,7 +99,17 @@ async function TopicOverview({ params }: { params: Promise<{ id: string }> }) {
  * The tutor chat for the open session, with earlier sessions (and their
  * summaries) shown above it. The hidden lesson kick-off is never displayed.
  */
-function TopicChat({ studentId, topicId, status }: { studentId: number; topicId: number; status: PathStatus }) {
+function TopicChat({
+  studentId,
+  topicId,
+  status,
+  reviewQuizId,
+}: {
+  studentId: number;
+  topicId: number;
+  status: PathStatus;
+  reviewQuizId?: number;
+}) {
   const all = sessionsWithMessages(db(), studentId, topicId);
   const current = all.find((s) => s.session.endedAt === null);
   const earlier = all.filter((s) => s.session.endedAt !== null && s.messages.some((m) => !m.hidden));
@@ -138,6 +162,8 @@ function TopicChat({ studentId, topicId, status }: { studentId: number; topicId:
         conversationStarted={messages.length > 0}
         initiallyUnanswered={last?.role === "user"}
         initiallyQuizReady={status === "quiz_pending" || status === "passed"}
+        // Only an empty session can start as a review.
+        reviewQuizId={messages.length === 0 ? reviewQuizId : undefined}
       />
 
       {messages.some((m) => !m.hidden) && (

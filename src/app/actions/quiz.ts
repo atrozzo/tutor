@@ -9,7 +9,19 @@ import { getAnthropic } from "@/lib/ai/client";
 import { requireUser } from "@/lib/auth/dal";
 import { loadEnv } from "@/lib/env";
 import { MAX_ANSWER_CHARS } from "@/db/schema";
-import { gradeQuiz, QuizError, retryGrading, runQuizGeneration, saveAnswer, startQuiz, submitQuiz } from "@/lib/quiz/service";
+import { getTutorContext } from "@/lib/chat";
+import { openSession, rollOver, sessionMessages } from "@/lib/chatSessions";
+import {
+  gradeQuiz,
+  QuizError,
+  retryGrading,
+  reviewableQuiz,
+  runQuizGeneration,
+  saveAnswer,
+  startQuiz,
+  startRetake,
+  submitQuiz,
+} from "@/lib/quiz/service";
 
 /**
  * "Take the quiz" (S15): open the topic's quiz, writing it in the background if
@@ -80,4 +92,39 @@ export async function retryGradingAction(form: FormData): Promise<void> {
   const quizId = z.coerce.number().int().positive().parse(form.get("quizId"));
   if (retryGrading(db(), user.id, quizId)) scheduleGrading(quizId);
   refresh();
+}
+
+/**
+ * "Review my mistakes" (S18): open a fresh tutor session that starts from the
+ * quiz's missed questions. The topic page starts it with the chat's { review } request.
+ */
+export async function reviewMistakesAction(form: FormData): Promise<void> {
+  const user = await requireUser("student");
+  const topicId = z.coerce.number().int().positive().parse(form.get("topicId"));
+  const quizId = z.coerce.number().int().positive().parse(form.get("quizId"));
+  const context = getTutorContext(db(), user.id, topicId);
+  if (!context || !reviewableQuiz(db(), user.id, topicId, quizId)) redirect(`/learn/topics/${topicId}/quiz`);
+  // The review gets its own session; the lesson so far is kept with notes.
+  if (sessionMessages(db(), openSession(db(), user.id, topicId).id).length > 0) {
+    await rollOver(
+      db(),
+      { client: getAnthropic, model: loadEnv().GUARD_MODEL },
+      { studentId: user.id, topicId, topicTitle: context.topicTitle, objectives: context.objectives },
+    );
+  }
+  redirect(`/learn/topics/${topicId}?review=${quizId}`);
+}
+
+/** Retake the quiz with new questions (S18): after the review, or any time once passed. */
+export async function retakeQuizAction(form: FormData): Promise<void> {
+  const user = await requireUser("student");
+  const topicId = z.coerce.number().int().positive().parse(form.get("topicId"));
+  try {
+    const quiz = startRetake(db(), user.id, topicId);
+    const model = loadEnv().TUTOR_MODEL;
+    after(() => runQuizGeneration(db(), quiz.id, { client: getAnthropic, model }));
+  } catch (err) {
+    if (!(err instanceof QuizError)) throw err;
+  }
+  redirect(`/learn/topics/${topicId}/quiz`);
 }

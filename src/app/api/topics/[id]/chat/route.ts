@@ -20,7 +20,7 @@ import { offTopicStreak, redirectText } from "@/lib/offTopic";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { hasQuizReady } from "@/lib/lessonMarkers";
 import { markQuizPending, startTopic } from "@/lib/progress";
-import { quizInProgress } from "@/lib/quiz/service";
+import { markReviewed, quizInProgress, reviewableQuiz, reviewKickoff } from "@/lib/quiz/service";
 import { LEAK_REPLY, leaksRules, unsafeReply, wellbeingReply } from "@/lib/safety";
 
 const Body = z.union([
@@ -28,6 +28,7 @@ const Body = z.union([
   z.object({ retry: z.literal(true) }),
   z.object({ start: z.literal(true) }),
   z.object({ help: z.enum(HELP_KINDS as [HelpKind, ...HelpKind[]]) }),
+  z.object({ review: z.number().int().positive() }),
 ]);
 
 /** One line of the response stream (newline-delimited JSON). */
@@ -86,6 +87,14 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
     if (lastInSession) return Response.json({ error: "The lesson has already started." }, { status: 409 });
     const kickoff = appendMessage(db(), user.id, topicId, "user", LESSON_KICKOFF, { hidden: true, sessionId: session.id });
     recordVerdict(db(), kickoff.id, SERVER_WRITTEN);
+  } else if ("review" in body.data) {
+    // "Review my mistakes" (S18): a fresh session that starts from the quiz's missed questions.
+    if (lastInSession) return Response.json({ error: "The review has already started." }, { status: 409 });
+    const results = reviewableQuiz(db(), user.id, topicId, body.data.review);
+    if (!results) return Response.json({ error: "There's nothing to review." }, { status: 409 });
+    const kickoff = appendMessage(db(), user.id, topicId, "user", reviewKickoff(results), { hidden: true, sessionId: session.id });
+    recordVerdict(db(), kickoff.id, SERVER_WRITTEN);
+    markReviewed(db(), user.id, results.id);
   } else if (lastInSession?.role !== "user") {
     return Response.json({ error: "There's nothing to retry." }, { status: 409 });
   }
@@ -164,7 +173,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
         const saved = appendMessage(db(), user.id, topicId, "assistant", content, { sessionId: session.id });
         logUsage(db(), { feature: "tutor", model: reply.model, usage: reply.usage, studentId: user.id });
         send(controller, { type: "done", message: { id: saved.id, role: "assistant", content } });
-        if (!leaked && hasQuizReady(reply.text)) {
+        if (!leaked && !("review" in body.data) && hasQuizReady(reply.text)) {
           // Every objective covered: the end-of-topic quiz is next.
           markQuizPending(db(), user.id, topicId);
           send(controller, { type: "quiz_ready" });

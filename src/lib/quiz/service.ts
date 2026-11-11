@@ -58,10 +58,12 @@ export function startQuiz(db: Db, studentId: number, topicId: number, now: Date 
   return { quiz: createAttempt(db, studentId, topicId, now), generate: true };
 }
 
-/** A new attempt with new questions (the retake, wired to the results page in S18). */
+/** A new attempt with new questions (S18): after the review, or any time once passed (practice). */
 export function startRetake(db: Db, studentId: number, topicId: number, now: Date = new Date()): Quiz {
   requireQuizUnlocked(db, studentId, topicId);
-  if (latestQuiz(db, studentId, topicId)?.status === "generating") throw new QuizError("A quiz is already being written.");
+  if (!canRetake(latestQuiz(db, studentId, topicId))) {
+    throw new QuizError("Go over your mistakes with the tutor first: the retake opens after the review.");
+  }
   return createAttempt(db, studentId, topicId, now);
 }
 
@@ -373,6 +375,7 @@ export type QuizResults = {
   maxScore: number;
   percent: number | null;
   passed: boolean | null;
+  reviewedAt: Date | null;
   questions: ResultQuestion[];
 };
 
@@ -406,6 +409,91 @@ export function quizResults(db: Db, studentId: number, topicId: number): QuizRes
     maxScore: quiz.maxScore ?? questions.reduce((sum, q) => sum + q.maxMarks, 0),
     percent: quiz.percent,
     passed: quiz.passed,
+    reviewedAt: quiz.reviewedAt,
     questions,
+  };
+}
+
+// ---------------------------------------------------------------- review and retake (S18)
+
+/** The hidden first turn of a quiz review: the student's mistakes, for the tutor to go over. */
+export const REVIEW_KICKOFF_PREFIX = "[Quiz review]";
+
+/** Questions that didn't get full marks. */
+export function mistakes(results: QuizResults): ResultQuestion[] {
+  return results.questions.filter((q) => q.score !== null && q.score < q.maxMarks);
+}
+
+/** The review kick-off: each question missed, the student's answer, the marks, the feedback and the key. */
+export function reviewKickoff(results: QuizResults): string {
+  const letter = (i: number) => String.fromCharCode(65 + i);
+  const blocks = mistakes(results).map((q) => {
+    const answer = q.options
+      ? q.answer?.selectedOption != null
+        ? `${letter(q.answer.selectedOption)}. ${q.options[q.answer.selectedOption]}`
+        : "(not answered)"
+      : q.answer?.text?.trim() || "(not answered)";
+    const key = q.options && q.correctOption !== null ? `${letter(q.correctOption)}. ${q.options[q.correctOption]} — ${q.modelAnswer}` : q.modelAnswer;
+    return [
+      `Question ${q.position} (${q.score} of ${q.maxMarks} marks): ${q.prompt}`,
+      q.options ? `Options: ${q.options.map((o, i) => `${letter(i)}. ${o}`).join(" | ")}` : "",
+      `Student's answer: ${answer}`,
+      q.feedback ? `Marker's feedback: ${q.feedback}` : "",
+      `Correct answer: ${key}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
+  return (
+    `${REVIEW_KICKOFF_PREFIX} The student scored ${results.percent}% on attempt ${results.attempt} of the end-of-topic quiz. ` +
+    `Go over the questions they missed, as described in your rules.\n\n${blocks.join("\n\n")}`
+  );
+}
+
+/** Whether the student may open a review of this quiz: graded, with something to go over. */
+export function reviewableQuiz(db: Db, studentId: number, topicId: number, quizId: number): QuizResults | undefined {
+  const results = quizResults(db, studentId, topicId);
+  if (!results || results.id !== quizId || results.status !== "graded" || mistakes(results).length === 0) return undefined;
+  return results;
+}
+
+/** Record that the review was opened (it unlocks the retake). */
+export function markReviewed(db: Db, studentId: number, quizId: number, now: Date = new Date()): void {
+  db.update(quizzes)
+    .set({ reviewedAt: now })
+    .where(and(eq(quizzes.id, quizId), eq(quizzes.studentId, studentId), isNull(quizzes.reviewedAt)))
+    .run();
+}
+
+/** A retake is open once the latest quiz is graded and, if it wasn't passed, its mistakes were reviewed. */
+export function canRetake(quiz: Pick<Quiz, "status" | "passed" | "reviewedAt"> | undefined): boolean {
+  return !!quiz && quiz.status === "graded" && (quiz.passed === true || quiz.reviewedAt !== null);
+}
+
+export type Attempt = { id: number; attempt: number; submittedAt: Date | null; percent: number | null; passed: boolean | null; status: Quiz["status"] };
+
+/** Every attempt at a topic's quiz, newest first (S18). */
+export function listAttempts(db: Db, studentId: number, topicId: number): Attempt[] {
+  return db
+    .select({
+      id: quizzes.id,
+      attempt: quizzes.attempt,
+      submittedAt: quizzes.submittedAt,
+      percent: quizzes.percent,
+      passed: quizzes.passed,
+      status: quizzes.status,
+    })
+    .from(quizzes)
+    .where(and(eq(quizzes.studentId, studentId), eq(quizzes.topicId, topicId)))
+    .orderBy(desc(quizzes.attempt), desc(quizzes.id))
+    .all();
+}
+
+/** Best and latest marked scores (percent), for the topic page. */
+export function scoreSummary(attempts: Attempt[]): { best: number | null; latest: number | null } {
+  const graded = attempts.filter((a) => a.status === "graded" && a.percent !== null);
+  return {
+    best: graded.length ? Math.max(...graded.map((a) => a.percent!)) : null,
+    latest: graded[0]?.percent ?? null,
   };
 }

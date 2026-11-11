@@ -194,6 +194,8 @@ describe("quizzes for a student", () => {
     const first = startQuiz(db, luca.id, topic.id).quiz;
     await runQuizGeneration(db, first.id, deps);
     const firstPrompts = studentQuiz(db, luca.id, topic.id)!.questions.map((q) => q.prompt);
+    // Passed (nothing answered wrong is impossible here, so pass it directly): the retake is open.
+    db.update(quizzes).set({ status: "graded", passed: true }).where(eq(quizzes.id, first.id)).run();
 
     const before = mock.requests.length;
     const retake = startRetake(db, luca.id, topic.id);
