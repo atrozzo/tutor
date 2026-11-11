@@ -9,7 +9,7 @@ import { getAnthropic } from "@/lib/ai/client";
 import { requireUser } from "@/lib/auth/dal";
 import { loadEnv } from "@/lib/env";
 import { MAX_ANSWER_CHARS } from "@/db/schema";
-import { QuizError, runQuizGeneration, saveAnswer, startQuiz, submitQuiz } from "@/lib/quiz/service";
+import { gradeQuiz, QuizError, retryGrading, runQuizGeneration, saveAnswer, startQuiz, submitQuiz } from "@/lib/quiz/service";
 
 /**
  * "Take the quiz" (S15): open the topic's quiz, writing it in the background if
@@ -53,17 +53,31 @@ export async function saveAnswerAction(quizId: number, questionId: number, answe
   }
 }
 
-/** Hand the quiz in (S16). Answers are locked; scoring comes in S17. */
+/** Hand the quiz in (S16): answers are locked, multiple choice is scored, and open answers are marked in the background (S17). */
 export async function submitQuizAction(quizId: number): Promise<SaveResult> {
   const user = await requireUser("student");
   const id = Id.safeParse(quizId);
   if (!id.success) return { ok: false, error: "Quiz not found." };
   try {
     submitQuiz(db(), user.id, id.data);
+    scheduleGrading(id.data);
   } catch (err) {
     if (err instanceof QuizError) return { ok: false, error: err.message };
     throw err;
   }
   refresh();
   return { ok: true };
+}
+
+function scheduleGrading(quizId: number) {
+  const env = loadEnv();
+  after(() => gradeQuiz(db(), quizId, { client: getAnthropic, model: env.TUTOR_MODEL, passMark: env.PASS_MARK }));
+}
+
+/** "Try again" when marking failed (S17). */
+export async function retryGradingAction(form: FormData): Promise<void> {
+  const user = await requireUser("student");
+  const quizId = z.coerce.number().int().positive().parse(form.get("quizId"));
+  if (retryGrading(db(), user.id, quizId)) scheduleGrading(quizId);
+  refresh();
 }

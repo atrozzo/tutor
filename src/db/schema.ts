@@ -298,6 +298,14 @@ export const quizzes = sqliteTable(
     readyAt: integer("ready_at", { mode: "timestamp" }),
     /** When the student submitted their answers (S16); answers are locked from then on. */
     submittedAt: integer("submitted_at", { mode: "timestamp" }),
+    /** Marks scored and available, and the percentage (S17); set when graded. */
+    score: integer("score"),
+    maxScore: integer("max_score"),
+    percent: integer("percent"),
+    passed: integer("passed", { mode: "boolean" }),
+    gradedAt: integer("graded_at", { mode: "timestamp" }),
+    /** Why marking the open answers failed (the student can try again). */
+    gradeError: text("grade_error"),
   },
   (t) => [index("quizzes_student_topic_idx").on(t.studentId, t.topicId)],
 );
@@ -348,6 +356,10 @@ export const quizAnswers = sqliteTable("quiz_answers", {
   /** Short answer / worked problem: the student's text. */
   text: text("text"),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  /** Marks for this answer (S17): multiple choice on submission, open answers once marked. */
+  score: integer("score"),
+  /** One or two lines of feedback for the student (S17). */
+  feedback: text("feedback"),
 });
 
 export type QuizAnswer = typeof quizAnswers.$inferSelect;
