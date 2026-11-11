@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { ChatEvent } from "@/app/api/topics/[id]/chat/route";
+import { startQuizAction } from "@/app/actions/quiz";
 import { Markdown } from "@/components/Markdown";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
@@ -164,9 +165,15 @@ export function Chat({
         <div role="region" aria-label="Quiz" className="space-y-2 rounded-xl border-2 border-green-600 bg-green-500/10 px-4 py-4">
           <p className="text-lg font-semibold">You&apos;re ready for the quiz!</p>
           <p className="text-sm opacity-80">
-            You&apos;ve covered every objective of this topic. The end-of-topic quiz opens here in the next update; you can keep
-            asking the tutor questions in the meantime.
+            You&apos;ve covered every objective of this topic. The quiz has 5–10 questions on what you learned. You can still ask the
+            tutor questions first.
           </p>
+          <form action={startQuizAction}>
+            <input type="hidden" name="topicId" value={topicId} />
+            <button type="submit" className={buttonClass} disabled={!hydrated}>
+              Take the quiz
+            </button>
+          </form>
         </div>
       )}
 

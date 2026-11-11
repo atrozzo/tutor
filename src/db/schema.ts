@@ -6,6 +6,8 @@ import {
   EXTRACTION_STATUSES,
   GUARD_VERDICTS,
   PROGRESS_STATUSES,
+  QUESTION_KINDS,
+  QUIZ_STATUSES,
   SECRET_KINDS,
   SUBJECT_CYCLES,
   SUBJECT_LEVELS,
@@ -271,3 +273,59 @@ export const chatMessages = sqliteTable(
 );
 
 export type ChatMessage = typeof chatMessages.$inferSelect;
+
+/**
+ * An end-of-topic quiz (S15): one row per attempt. Questions, answer keys and
+ * rubrics are generated together and stored; the student never sees the keys
+ * before submitting.
+ */
+export const quizzes = sqliteTable(
+  "quizzes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    studentId: integer("student_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: integer("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    /** 1 for the first quiz on this topic, 2 for the first retake, ... */
+    attempt: integer("attempt").notNull(),
+    status: text("status", { enum: QUIZ_STATUSES }).notNull(),
+    /** Why generation failed, for the student (status "failed"). */
+    error: text("error"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    readyAt: integer("ready_at", { mode: "timestamp" }),
+  },
+  (t) => [index("quizzes_student_topic_idx").on(t.studentId, t.topicId)],
+);
+
+export type Quiz = typeof quizzes.$inferSelect;
+
+/** One question of a quiz, with its answer key and marking rubric. */
+export const quizQuestions = sqliteTable(
+  "quiz_questions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    quizId: integer("quiz_id")
+      .notNull()
+      .references(() => quizzes.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    kind: text("kind", { enum: QUESTION_KINDS }).notNull(),
+    /** Index into the topic's objectives (0-based) this question tests. */
+    objectiveIndex: integer("objective_index").notNull(),
+    prompt: text("prompt").notNull(),
+    /** Multiple choice only: the options shown, in order. */
+    options: text("options", { mode: "json" }).$type<string[]>(),
+    /** Multiple choice only: index of the right option. Never sent to the student before submission. */
+    correctOption: integer("correct_option"),
+    /** A model answer (open questions) or a one-line explanation (multiple choice). Never sent before submission. */
+    modelAnswer: text("model_answer").notNull(),
+    /** What earns marks (open questions). Never sent before submission. */
+    rubric: text("rubric", { mode: "json" }).$type<{ criterion: string; marks: number }[]>().notNull(),
+    maxMarks: integer("max_marks").notNull(),
+  },
+  (t) => [index("quiz_questions_quiz_idx").on(t.quizId, t.position)],
+);
+
+export type QuizQuestion = typeof quizQuestions.$inferSelect;
