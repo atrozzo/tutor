@@ -1,0 +1,38 @@
+# HTTPS and remote access with Tailscale (S19). Use together with docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tailscale.yml up -d --build
+#
+# A Tailscale container joins your tailnet as "tutor" (TS_HOSTNAME) and serves the app
+# at https://tutor.<your-tailnet>.ts.net with an automatic certificate. Only devices
+# signed in to your tailnet can reach it: Funnel (public access) is off. See docs/DEPLOY.md.
+services:
+  tailscale:
+    image: tailscale/tailscale:v1.104.4
+    container_name: tutor-tailscale
+    hostname: ${TS_HOSTNAME:-tutor}
+    restart: unless-stopped
+    environment:
+      # One-time auth key from https://login.tailscale.com/admin/settings/keys
+      # (not needed again once the node's state is saved in the volume).
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-tutor}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      # Userspace networking: no /dev/net/tun needed (works on Docker Desktop / WSL2).
+      TS_USERSPACE: "true"
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./deploy/tailscale/serve.json:/config/serve.json:ro
+    # Still reachable on this machine only, for the health check and first setup.
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  tutor:
+    # Share the Tailscale container's network: Tailscale proxies to 127.0.0.1:3000.
+    network_mode: service:tailscale
+    ports: !reset []
+    depends_on:
+      - tailscale
+
+volumes:
+  tailscale-state:
