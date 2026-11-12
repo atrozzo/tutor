@@ -1,6 +1,6 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
@@ -58,6 +58,8 @@ export async function updateSubjectAction(_prev: SubjectFormState, form: FormDat
   } catch (err) {
     return toState(err);
   }
+  // A redirect alone can show the parent area this tab already has cached, with the old name.
+  revalidatePath("/admin");
   redirect("/admin");
 }
 

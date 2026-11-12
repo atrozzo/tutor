@@ -92,6 +92,9 @@ test("tap the mic: the words appear live in the box, in Irish English, and can b
   await expect(conversation(page).locator('[data-role="assistant"]').last()).toContainText('You asked: "Sorry, what is a Greek myth?"', {
     timeout: 15_000,
   });
+  // That text shows while the reply is still streaming: let it finish, or closing the page
+  // drops the reply and the next test opens on an unanswered question.
+  await expect(page.locator('[data-streaming="true"]')).toHaveCount(0, { timeout: 15_000 });
 });
 
 test("hold the mic while speaking and let go to stop (push-to-talk)", async ({ page }) => {
@@ -107,6 +110,22 @@ test("hold the mic while speaking and let go to stop (push-to-talk)", async ({ p
   await page.mouse.up();
   await expect(page.getByRole("button", { name: "Speak", exact: true })).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByLabel("Your message")).toHaveValue("What is a Greek myth");
+});
+
+test("letting go still stops the mic if the computer's clock is corrected during the hold", async ({ page }) => {
+  await openTopic(page);
+  await expect(page.getByRole("group", { name: "Read aloud" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Speak", exact: true }).hover();
+  await page.mouse.down();
+  await expect(page.getByLabel("Your message")).toHaveValue("What is a Greek myth");
+  // The wall clock jumps back, as when NTP or a VM (WSL, Docker) resyncs it.
+  await page.evaluate(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() - 5000;
+  });
+  await page.waitForTimeout(500);
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("optional: send automatically when the student stops speaking", async ({ page }) => {
