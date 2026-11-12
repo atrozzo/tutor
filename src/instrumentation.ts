@@ -13,6 +13,8 @@ export async function register() {
 
     const { resetInterruptedGenerations } = await import("./lib/topics/service");
     resetInterruptedGenerations(db());
+    const { resetInterruptedOcr } = await import("./lib/ocr");
+    resetInterruptedOcr(db());
     const { resetInterruptedGrading, resetInterruptedQuizzes } = await import("./lib/quiz/service");
     resetInterruptedQuizzes(db());
     resetInterruptedGrading(db());

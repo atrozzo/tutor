@@ -68,7 +68,7 @@ test("unsupported, fake and duplicate files are rejected with a clear message", 
   ]);
 
   const progress = page.getByRole("list", { name: "Upload progress" });
-  await expect(progress.getByText("Only PDF, Word (.docx), text (.txt) and Markdown (.md) files can be uploaded.")).toBeVisible();
+  await expect(progress.getByText("Only PDF, Word (.docx), text (.txt), Markdown (.md) and photos (JPG, PNG, WebP, HEIC) can be uploaded.")).toBeVisible();
   await expect(progress.getByText("This file isn't a valid PDF.")).toBeVisible();
   await expect(progress.getByText('This file was already uploaded as "Syllabus.pdf".')).toBeVisible();
   await expect(fileList(page).getByRole("listitem")).toHaveCount(3);

@@ -62,6 +62,9 @@ export async function extractFromBuffer(kind: DocumentKind, data: Buffer): Promi
     case "txt":
     case "md":
       return { text: normalizeText(data.toString("utf8").replace(/^﻿/, "")), pageCount: null };
+    case "image":
+      // A photo or scan has no text layer: it's transcribed by OCR (S29).
+      return { text: "", pageCount: 1 };
   }
 }
 

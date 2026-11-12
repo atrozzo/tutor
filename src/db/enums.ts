@@ -15,20 +15,26 @@ export type SubjectCycle = (typeof SUBJECT_CYCLES)[number];
 export type SubjectLevel = (typeof SUBJECT_LEVELS)[number];
 
 /** Program material formats the parent can upload. */
-export const DOCUMENT_KINDS = ["pdf", "docx", "txt", "md"] as const;
+/** Program material formats the parent can upload; "image" is a photo or scan of a page (S29). */
+export const DOCUMENT_KINDS = ["pdf", "docx", "txt", "md", "image"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 /** Text extraction state of an uploaded document (story S05). */
-export const EXTRACTION_STATUSES = ["pending", "done", "needs_ocr", "failed"] as const;
+/**
+ * pending → done | needs_ocr | failed. Scans and photos (needs_ocr) are transcribed by
+ * Claude (transcribing, S29) and wait for the parent to check them (needs_review) before
+ * they count as done.
+ */
+export const EXTRACTION_STATUSES = ["pending", "done", "needs_ocr", "transcribing", "needs_review", "failed"] as const;
 export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];
 
 /** Per-file upload limit (story S04). */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 /** File extensions accepted for upload (checked again on the server, by content). */
-export const UPLOAD_EXTENSIONS = [".pdf", ".docx", ".txt", ".md"] as const;
+export const UPLOAD_EXTENSIONS = [".pdf", ".docx", ".txt", ".md", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"] as const;
 export const UNSUPPORTED_UPLOAD_MESSAGE =
-  "Only PDF, Word (.docx), text (.txt) and Markdown (.md) files can be uploaded.";
+  "Only PDF, Word (.docx), text (.txt), Markdown (.md) and photos (JPG, PNG, WebP, HEIC) can be uploaded.";
 
 /** Topic lifecycle: students only ever see published topics (story S06). */
 export const TOPIC_STATUSES = ["draft", "published", "archived"] as const;

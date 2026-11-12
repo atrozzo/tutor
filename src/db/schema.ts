@@ -120,6 +120,8 @@ export const documents = sqliteTable(
     charCount: integer("char_count"),
     extractionError: text("extraction_error"),
     extractedAt: integer("extracted_at", { mode: "timestamp" }),
+    /** When the AI transcribed this scan or photo (S29); the parent can still edit the text. */
+    transcribedAt: integer("transcribed_at", { mode: "timestamp" }),
     uploadedAt: integer("uploaded_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
