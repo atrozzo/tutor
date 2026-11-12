@@ -78,10 +78,11 @@ describe("photos (S29)", () => {
     expect(req.system).toContain("LaTeX");
   });
 
-  it("a HEIC photo that can't be converted, or a photo over 5 MB, gets a clear message", async () => {
+  it("a HEIC photo that can't be converted, or a photo over 5 MB once encoded, gets a clear message", async () => {
     await expect(prepareImage(HEIC)).rejects.toThrow(/couldn't be converted/);
-    const big = Buffer.concat([JPEG, Buffer.alloc(5 * 1024 * 1024)]);
-    await expect(prepareImage(big)).rejects.toThrow(/over 5 MB/);
+    // 4 MB is over the API's 5 MB image limit once base64-encoded.
+    const big = Buffer.concat([JPEG, Buffer.alloc(4 * 1024 * 1024)]);
+    await expect(prepareImage(big)).rejects.toThrow(/too large for the AI/);
     await expect(prepareImage(PNG)).resolves.toMatchObject({ mediaType: "image/png" });
   });
 });
@@ -92,7 +93,11 @@ describe("scanned PDFs (S29)", () => {
     const doc = await upload("scan.pdf", makePdf(Array.from({ length: 12 }, () => "")));
     expect(doc).toMatchObject({ extractionStatus: "needs_ocr", pageCount: 12 });
     const before = mock.requests.length;
-    expect(await runOcr(db, doc.id, uploadsDir, deps)).toBe("needs_review");
+    let clients = 0;
+    const counted = { ...deps, client: () => (clients++, deps.client()) };
+    expect(await runOcr(db, doc.id, uploadsDir, counted)).toBe("needs_review");
+    // The client (and with it the monthly cap) is checked before every request.
+    expect(clients).toBe(2);
     const reqs = mock.requests.slice(before).map((r: { body: { messages: { content: { type: string; text?: string; cache_control?: unknown }[] }[] } }) => r.body);
     expect(reqs).toHaveLength(2);
     expect(reqs[0].messages[0].content[0]).toMatchObject({ type: "document", cache_control: { type: "ephemeral" } });
