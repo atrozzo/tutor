@@ -14,7 +14,8 @@ export interface Speaker {
 type VoiceInfo = Pick<SpeechSynthesisVoice, "voiceURI" | "lang"> & { localService?: boolean };
 
 /**
- * The best voice for Irish English: the chosen one, else en-IE, en-GB, any English.
+ * The best voice for Irish English: the chosen one (only if it's on-device, S22),
+ * else en-IE, en-GB, any English.
  * Within each language, on-device voices come first: network voices (such as
  * Chrome's "Google" voices) send the reply text to a third party.
  */
@@ -25,7 +26,7 @@ export function pickVoice<V extends VoiceInfo>(voices: V[], chosen?: string | nu
     return all.find((v) => v.localService !== false) ?? all[0];
   };
   return (
-    voices.find((v) => chosen && v.voiceURI === chosen) ??
+    voices.find((v) => chosen && v.voiceURI === chosen && v.localService !== false) ??
     best((v) => lang(v) === "en-ie") ??
     best((v) => lang(v) === "en-gb") ??
     best((v) => lang(v).startsWith("en"))
