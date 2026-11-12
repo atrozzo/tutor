@@ -1,6 +1,6 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
@@ -40,6 +40,8 @@ export async function startQuizAction(form: FormData): Promise<void> {
     if (!(err instanceof QuizError)) throw err;
     // The quiz page explains why it isn't open yet.
   }
+  // The quiz page may already be in this tab's router cache (an earlier attempt).
+  revalidatePath(`/learn/topics/${topicId}/quiz`);
   redirect(`/learn/topics/${topicId}/quiz`);
 }
 
@@ -112,6 +114,8 @@ export async function reviewMistakesAction(form: FormData): Promise<void> {
       { studentId: user.id, topicId, topicTitle: context.topicTitle, objectives: context.objectives },
     );
   }
+  // The topic page was seen before the review started a new session.
+  revalidatePath(`/learn/topics/${topicId}`);
   redirect(`/learn/topics/${topicId}?review=${quizId}`);
 }
 
@@ -126,5 +130,7 @@ export async function retakeQuizAction(form: FormData): Promise<void> {
   } catch (err) {
     if (!(err instanceof QuizError)) throw err;
   }
+  // The student is on the quiz page already: without this, the router can keep showing the old results.
+  revalidatePath(`/learn/topics/${topicId}/quiz`);
   redirect(`/learn/topics/${topicId}/quiz`);
 }

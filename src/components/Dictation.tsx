@@ -107,7 +107,9 @@ export function MicButton({
     if (e.button !== 0) return;
     // Keep the pointer on the button while it's held, even if the page moves under it.
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    press.current = { at: Date.now(), started: !listening };
+    // A steady clock: Date.now() follows the system clock, and a clock correction during
+    // the hold (NTP, a VM resyncing) could make a long hold look like a tap and leave the mic on.
+    press.current = { at: performance.now(), started: !listening };
     if (!listening) onStart();
   }
   function up() {
@@ -115,7 +117,7 @@ export function MicButton({
     press.current = null;
     if (!p) return;
     // Held down while speaking → release stops. A second tap stops too.
-    if (!p.started || Date.now() - p.at >= HOLD_MS) onStop();
+    if (!p.started || performance.now() - p.at >= HOLD_MS) onStop();
   }
   function click(e: MouseEvent<HTMLButtonElement>) {
     // Keyboard (Space/Enter) arrives as a click without pointer events.
