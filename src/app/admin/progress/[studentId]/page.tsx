@@ -79,7 +79,7 @@ async function Dashboard({
         </nav>
       </div>
 
-      <WellbeingAlerts flags={unacknowledgedWellbeing(db(), student.id)} />
+      <WellbeingAlerts flags={unacknowledgedWellbeing(db(), student.id)} logHref={`/admin/flags?child=${student.id}`} />
 
       <h2 className="text-2xl font-semibold">{student.displayName}</h2>
 

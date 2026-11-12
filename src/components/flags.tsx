@@ -35,7 +35,7 @@ export function AcknowledgeButton({ messageId, label = "Mark as seen" }: { messa
  * Well-being flags not yet acknowledged (S25): highlighted at the top of the
  * parent's pages until the parent marks each one as seen.
  */
-export function WellbeingAlerts({ flags }: { flags: FlaggedMessage[] }) {
+export function WellbeingAlerts({ flags, logHref = "/admin/flags" }: { flags: FlaggedMessage[]; logHref?: string }) {
   if (flags.length === 0) return null;
   return (
     <section
@@ -63,7 +63,7 @@ export function WellbeingAlerts({ flags }: { flags: FlaggedMessage[] }) {
           </li>
         ))}
       </ul>
-      <Link href="/admin/flags" className="inline-block text-sm underline">
+      <Link href={logHref} className="inline-block text-sm underline">
         All flagged messages →
       </Link>
     </section>
