@@ -187,6 +187,16 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - **Retake** gives new questions. If the quiz wasn't passed, it opens once the review has been started (`quizzes.reviewed_at`). If it was passed, **Practise again with new questions** is available straight away.
 - **Every attempt is listed** on the results page, with date, score and result, plus the best and latest scores. The topic page shows the best and latest too. A passed topic stays passed after a lower retake.
 
+## Voice input (push-to-talk)
+
+- A **mic button** sits next to the chat box and the quiz's short-answer and worked-problem boxes. **Tap** it to start and tap again to stop, or **hold** it while speaking and let go to stop.
+- What's heard appears **live in the box**, after anything already typed, and can be edited before sending. **Send when I stop speaking** (a checkbox under the chat box, remembered on the device) sends it automatically instead.
+- It uses the browser's speech recognition (Web Speech API, Irish English `en-IE`) behind a small `SpeechProvider` interface (`src/lib/speech/provider.ts`). Local Whisper can replace it later (S30) without touching the UI. Claude only ever receives text.
+- **Where it works**: Chrome, Edge and Safari (Mac, iPad, iPhone), on a secure page: `http://localhost:3000` on the machine running the tutor, or HTTPS.
+  - Over plain `http://<pc-name>:3000` from another device, the mic is hidden and a note says voice needs a secure connection. The draft Tailscale setup (S19) would provide HTTPS.
+  - Browsers without speech recognition (e.g. Firefox) also hide the mic and show a hint.
+  - Typing always works.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fakeSpeech } from "./fake-speech";
 import { chooseFiles, ensureAccounts, logOutViaRequest, LUCA, PARENT, signIn } from "./helpers";
 
 // S15. The stand-in API writes a quiz from the objectives it is sent (a multiple-choice
@@ -112,7 +113,8 @@ test("the tutor chat is closed while the quiz is open", async ({ page }) => {
   await expect(page).toHaveURL(/\/quiz/);
 });
 
-test("one question per screen: choose, type, show working with a maths preview, back and next", async ({ page }) => {
+test("one question per screen: choose, type or speak, show working with a maths preview, back and next", async ({ page }) => {
+  await fakeSpeech(page, { phrases: ["front", "front top and side views"] });
   await openTopic(page);
   await page.goto(`${topicUrl}/quiz`);
   const question = (n: number) => page.getByRole("region", { name: `Question ${n}`, exact: true });
@@ -125,6 +127,11 @@ test("one question per screen: choose, type, show working with a maths preview, 
 
   // 2: short answer.
   await expect(page.getByText(/^Question 2 of \d+$/)).toBeVisible();
+  // Spoken answer (S20/S16), then edited by typing.
+  await question(2).getByRole("button", { name: "Speak", exact: true }).click();
+  await expect(question(2).getByLabel("Your answer")).toHaveValue("Front top and side views");
+  await question(2).getByRole("button", { name: "Stop speaking", exact: true }).click();
+  await expect(question(2).getByRole("button", { name: "Speak", exact: true })).toHaveAttribute("aria-pressed", "false");
   await question(2).getByLabel("Your answer").fill("It shows the object from the front, top and side.");
   await expect(question(2).locator('[data-save-state="saved"]')).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Quiz progress" })).toHaveAttribute("aria-valuenow", "2");
