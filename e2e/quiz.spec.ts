@@ -283,3 +283,54 @@ test("'Review my mistakes' opens the tutor on the wrong answers, then a retake w
   await expect(page.getByText("Best quiz score 100%")).toBeVisible();
   await expect(page.getByText("Passed").first()).toBeVisible();
 });
+
+test("the parent reviews any attempt and changes a mark with a note; totals recalculate and the child sees it", async ({ page }) => {
+  await signIn(page, PARENT.name, PARENT.password);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("link", { name: `${LUCA.name}'s progress` }).click();
+  const subject = page.getByRole("region", { name: SUBJECT, exact: true });
+  await subject.locator("summary").click();
+  await subject.getByRole("link", { name: /quiz \(2 attempts\)$/ }).first().click();
+  await expect(page).toHaveURL(/\/admin\/quizzes\/\d+$/);
+
+  // The latest attempt (100%), with links to every attempt.
+  const total = page.getByRole("region", { name: "Total" });
+  await expect(total).toContainText("100%");
+  await expect(page.getByRole("navigation", { name: "Attempts" }).getByRole("link")).toHaveCount(2);
+  const q2 = page.getByRole("listitem", { name: "Question 2" });
+  await expect(q2).toContainText("2 / 2");
+  await expect(q2).toContainText("A full answer GRADE_FULL");
+  await expect(q2).toContainText("AI feedback");
+  await q2.getByText(/Model answer/).click();
+  await expect(q2).toContainText("States the main idea (1 mark)");
+
+  // Change the mark: 10 of 11 → 91%, still passed.
+  await q2.getByRole("button", { name: "Change mark" }).click();
+  await q2.getByLabel(/New mark/).fill("1");
+  // A note is required: without one, nothing is saved.
+  await q2.getByRole("button", { name: "Save mark" }).click();
+  await expect(q2.locator('[data-testid="mark"]')).toHaveText("2 / 2");
+  await q2.getByLabel(/Note/).fill("No example from the material.");
+  await q2.getByRole("button", { name: "Save mark" }).click();
+  await expect(q2.locator('[data-testid="mark"]')).toHaveText("1 / 2(AI gave 2)");
+  await expect(q2.getByRole("list", { name: "Mark changes" })).toContainText("Changed from 2 to 1");
+  await expect(q2.getByRole("list", { name: "Mark changes" })).toContainText("No example from the material.");
+  await expect(total).toContainText("91%");
+  await expect(total).toContainText("10 out of 11 marks");
+  await expect(total).toContainText("Passed");
+
+  // The first attempt is there too.
+  await page.getByRole("navigation", { name: "Attempts" }).getByRole("link", { name: /Attempt 1/ }).click();
+  await expect(page.getByRole("region", { name: "Total" })).toContainText("27%");
+  await logOutViaRequest(page);
+
+  // The child sees the change on their results.
+  await openTopic(page);
+  await page.goto(`${topicUrl}/quiz`);
+  const answers = page.getByRole("region", { name: "Your answers" });
+  await expect(answers.getByRole("listitem", { name: "Question 2" })).toContainText("1 / 2");
+  await expect(answers.getByRole("note", { name: "Changed by your parent" })).toContainText(
+    "Your parent changed this mark (it was 2): “No example from the material.”",
+  );
+  await expect(page.getByRole("region", { name: "Score" })).toContainText("91%");
+});

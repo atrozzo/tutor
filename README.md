@@ -234,6 +234,17 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - The time between two actions counts unless it's a break of more than 5 minutes; the last action before a break counts as 1 minute.
   - Weeks run Monday to Sunday, Irish time.
 
+## Quiz review and mark changes (parent)
+
+- On the progress dashboard, the **Attempts** number of a topic links to its latest quiz attempt (`/admin/quizzes/<id>`), with buttons for every attempt.
+- The page shows each question, the child's answer, the AI's mark and feedback, the correct option or model answer, and the marking guide.
+- **Change mark**: a whole number from 0 to the question's marks, plus a required note (`src/lib/quiz/override.ts`).
+  - The AI's original mark is kept, shown as "AI gave …".
+  - Every change is kept in a history (`grade_overrides`, migration 0017).
+  - The quiz total, % and Passed / Not yet are recalculated, and so is the topic's progress (best score and Passed). A correction can also take a pass away.
+- **The child sees the change** on their results ("Your parent changed this mark (it was 2): …"), and the tutor's quiz review sees the note too.
+- **For the evals (S26)**: `gradingExamples()` turns the latest correction of each open question into a labelled grading example: question, rubric, model answer, answer, AI mark, parent mark and note.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

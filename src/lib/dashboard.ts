@@ -22,6 +22,8 @@ export type DashboardTopic = {
   attempts: number;
   lastActivityAt: Date | null;
   needsHelp: boolean;
+  /** The latest submitted attempt, for the parent's review page (S24). */
+  latestQuizId: number | null;
 };
 
 export type DashboardSubject = {
@@ -61,6 +63,7 @@ export function studentDashboard(db: Db, studentId: number, passMark: number): D
     .orderBy(asc(subjects.name), asc(topics.position), asc(topics.id))
     .all();
   const latest = latestScores(db, studentId);
+  const latestQuiz = latestSubmittedQuiz(db, studentId);
 
   const bySubject = new Map<number, DashboardSubject>();
   for (const r of rows) {
@@ -80,7 +83,7 @@ export function studentDashboard(db: Db, studentId: number, passMark: number): D
       attempts: r.attempts ?? 0,
       lastActivityAt: r.lastActivityAt,
     };
-    subject.topics.push({ ...topic, needsHelp: needsHelp(topic, passMark) });
+    subject.topics.push({ ...topic, needsHelp: needsHelp(topic, passMark), latestQuizId: latestQuiz.get(r.topicId) ?? null });
     if (topic.status === "passed") subject.passed++;
   }
   return [...bySubject.values()];
@@ -96,6 +99,19 @@ function latestScores(db: Db, studentId: number): Map<number, number> {
     .all();
   const out = new Map<number, number>();
   for (const r of rows) if (r.percent !== null) out.set(r.topicId, r.percent);
+  return out;
+}
+
+/** The latest submitted or marked attempt per topic. */
+function latestSubmittedQuiz(db: Db, studentId: number): Map<number, number> {
+  const rows = db
+    .select({ id: quizzes.id, topicId: quizzes.topicId, status: quizzes.status })
+    .from(quizzes)
+    .where(eq(quizzes.studentId, studentId))
+    .orderBy(asc(quizzes.attempt), asc(quizzes.id))
+    .all();
+  const out = new Map<number, number>();
+  for (const r of rows) if (r.status === "graded" || r.status === "submitted") out.set(r.topicId, r.id);
   return out;
 }
 
