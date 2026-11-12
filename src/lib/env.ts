@@ -15,6 +15,14 @@ const EnvSchema = z.object({
   /** Dollars to euro for AI costs (prices are in USD). */
   USD_EUR_RATE: z.coerce.number().positive().default(0.92),
   PASS_MARK: z.coerce.number().int().min(1).max(100).default(70),
+  /** Nightly backups (S28): where they go (default DATA_DIR/backups), how many to keep, the hour (Irish time). */
+  BACKUP_DIR: z.string().optional(),
+  BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(14),
+  BACKUP_HOUR: z.coerce.number().int().min(0).max(23).default(3),
+  BACKUP_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -24,12 +32,13 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
 }
 
 /** Absolute paths for persistent data, derived from DATA_DIR. */
-export function dataPaths(env: Pick<Env, "DATA_DIR"> = loadEnv()) {
+export function dataPaths(env: Pick<Env, "DATA_DIR" | "BACKUP_DIR"> = loadEnv()) {
   const root = path.resolve(env.DATA_DIR);
   return {
     root,
     dbDir: path.join(root, "db"),
     dbFile: path.join(root, "db", "tutor.sqlite"),
     uploadsDir: path.join(root, "uploads"),
+    backupDir: env.BACKUP_DIR ? path.resolve(env.BACKUP_DIR) : path.join(root, "backups"),
   };
 }

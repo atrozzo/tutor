@@ -16,7 +16,15 @@ export async function register() {
     resetInterruptedQuizzes(db());
     resetInterruptedGrading(db());
 
-    const { dataPaths } = await import("./lib/env");
+    const { dataPaths, loadEnv } = await import("./lib/env");
+    const env = loadEnv();
+    if (env.BACKUP_ENABLED) {
+      // Nightly backups (S28).
+      const { startBackupSchedule } = await import("./lib/backup");
+      const paths = dataPaths(env);
+      startBackupSchedule(db, { backupDir: paths.backupDir, uploadsDir: paths.uploadsDir, keep: env.BACKUP_KEEP, hour: env.BACKUP_HOUR });
+      console.log(`[tutor] nightly backups to ${paths.backupDir} after ${env.BACKUP_HOUR}:00, keeping ${env.BACKUP_KEEP}`);
+    }
     const { extractPending } = await import("./lib/extraction");
     extractPending(db(), dataPaths().uploadsDir)
       .then((n) => n > 0 && console.log(`[tutor] extracted text from ${n} pending file(s)`))

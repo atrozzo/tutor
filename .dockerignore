@@ -8,3 +8,7 @@ data
 coverage
 *.log
 docs
+.claude
+backups
+.e2e-data
+test-results

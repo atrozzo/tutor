@@ -274,6 +274,35 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - **At 100%** every AI call stops before it's made (`getAnthropic()` checks the budget), and the children see a friendly message ("The tutor has used this month's AI allowance…").
   - It resets on the 1st of the month, or as soon as you raise the cap.
 
+## Backups and restore
+
+**Every night** after 03:00 (Irish time; `BACKUP_HOUR`), the app makes a backup. If the computer was off at 03:00, it makes one within 15 minutes of starting. Each backup is a folder `tutor-YYYY-MM-DDTHHMMZ/` containing:
+- `tutor.sqlite`: a consistent copy of the live database (SQLite online backup; the app keeps running)
+- `uploads.tar.gz`: every uploaded file
+- `backup.json`: when it was made, and how many files it holds
+
+The **last 14** are kept (`BACKUP_KEEP`), and older ones are deleted. The parent area shows the latest backup and **Back up now**. It warns if the last backup failed or is more than 2 days old.
+
+**Where they go:** `/backups` in the container. With Docker Compose this is the `tutor-backups` volume, unless you set `BACKUP_HOST_DIR` in `.env` to a folder on the computer. Use a OneDrive folder on Windows/WSL2 so the backups also leave the machine:
+
+```bash
+# .env
+BACKUP_HOST_DIR=/mnt/c/Users/<you>/OneDrive/TutorBackups
+```
+
+Outside Docker they go to `DATA_DIR/backups` (or `BACKUP_DIR`).
+
+**Restore** (this procedure is covered by `src/lib/backup.test.ts`):
+
+```bash
+docker compose stop tutor
+docker compose run --rm tutor node scripts/restore.mjs --list
+docker compose run --rm tutor node scripts/restore.mjs tutor-2026-11-12T0300Z
+docker compose start tutor
+```
+
+The restore checks the backup's database (`PRAGMA integrity_check`) before touching anything. It keeps your current data as `*.before-restore-<time>` next to the originals, so a restore can be undone. Without Docker, run `node scripts/restore.mjs <backup folder>` with the same `DATA_DIR`, while the app is stopped.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):
@@ -285,6 +314,11 @@ All settings are environment variables (see `.env.example`):
 | `GUARD_MODEL` | `claude-haiku-5-5` | Model for the on-topic check |
 | `MONTHLY_COST_CAP_EUR` | `40` | AI calls stop when monthly spend reaches this (the parent can change it under AI usage) |
 | `USD_EUR_RATE` | `0.92` | Dollars to euro for AI costs |
+| `BACKUP_DIR` | `DATA_DIR/backups` (`/backups` in Docker) | Where nightly backups go |
+| `BACKUP_HOST_DIR` | (volume `tutor-backups`) | Docker Compose: a folder on the computer to hold `/backups` |
+| `BACKUP_KEEP` | `14` | How many backups to keep |
+| `BACKUP_HOUR` | `3` | Hour (Irish time) after which the nightly backup runs |
+| `BACKUP_ENABLED` | `true` | Set `false` to turn the schedule off (Back up now still works) |
 | `MODEL_PRICES_JSON` | (built-in) | Override model prices (USD per million tokens) |
 | `PASS_MARK` | `70` | Quiz pass mark (%) |
 | `DATA_DIR` | `./data` (Docker: `/data`) | Where the database and uploads are stored |
