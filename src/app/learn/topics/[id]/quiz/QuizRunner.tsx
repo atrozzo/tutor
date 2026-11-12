@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { saveAnswerAction, submitQuizAction } from "@/app/actions/quiz";
+import { MicButton, useDictation, useSpeechAvailability, VoiceHint } from "@/components/Dictation";
 import { Markdown } from "@/components/Markdown";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
@@ -59,7 +60,8 @@ export function QuizRunner({
     window.history.replaceState(window.history.state, "", url);
   }, [index]);
 
-  const save = useCallback(
+  // Send the latest unsaved answer for one question.
+  const send = useCallback(
     async (questionId: number) => {
       const entry = pending.current.get(questionId);
       if (!entry) return true;
@@ -77,8 +79,8 @@ export function QuizRunner({
         if (!pending.current.has(questionId)) setSaveState((s) => ({ ...s, [questionId]: "saved" }));
         return true;
       } catch {
-        // Offline or the server restarted: keep the answer and try again on the next move.
-        pending.current.set(questionId, { answer: entry.answer });
+        // Offline or the server restarted: keep the answer (unless a newer one is waiting) and try again on the next move.
+        if (!pending.current.has(questionId)) pending.current.set(questionId, { answer: entry.answer });
         setSaveState((s) => ({ ...s, [questionId]: "error" }));
         return false;
       }
@@ -86,8 +88,24 @@ export function QuizRunner({
     [quizId],
   );
 
+  // Saves for one question go one at a time, so an older answer can never land after a newer one.
+  const inflight = useRef(new Map<number, Promise<boolean>>());
+  const save = useCallback(
+    (questionId: number) => {
+      const previous = inflight.current.get(questionId) ?? Promise.resolve(true);
+      const next = previous.then(() => send(questionId));
+      inflight.current.set(questionId, next);
+      void next.finally(() => {
+        if (inflight.current.get(questionId) === next) inflight.current.delete(questionId);
+      });
+      return next;
+    },
+    [send],
+  );
+
   const saveAll = useCallback(async () => {
-    const results = await Promise.all([...pending.current.keys()].map((id) => save(id)));
+    const ids = new Set([...pending.current.keys(), ...inflight.current.keys()]);
+    const results = await Promise.all([...ids].map((id) => save(id)));
     return results.every(Boolean);
   }, [save]);
 
@@ -282,8 +300,24 @@ function AnswerInput({
     );
   }
 
-  const text = answer?.text ?? "";
+  return <TextAnswer key={question.id} question={question} text={answer?.text ?? ""} disabled={disabled} onChange={onChange} />;
+}
+
+/** Short answer or worked problem: typed, or spoken with the mic (S20). */
+function TextAnswer({
+  question,
+  text,
+  disabled,
+  onChange,
+}: {
+  question: StudentQuestion;
+  text: string;
+  disabled: boolean;
+  onChange: (a: { text: string }) => void;
+}) {
   const worked = question.kind === "worked_problem";
+  const voice = useSpeechAvailability();
+  const dictation = useDictation({ value: text, setValue: (t) => onChange({ text: t }) });
   return (
     <div className="space-y-2">
       <label htmlFor={`answer-${question.id}`} className="block font-medium">
@@ -294,16 +328,32 @@ function AnswerInput({
           Write each step on its own line. For maths use dollar signs, e.g. $x^2 + 3 = 7$.
         </p>
       )}
-      <textarea
-        id={`answer-${question.id}`}
-        value={text}
-        onChange={(e) => onChange({ text: e.target.value })}
-        disabled={disabled}
-        maxLength={MAX_CHARS}
-        rows={worked ? 10 : 4}
-        aria-describedby={worked ? `hint-${question.id}` : undefined}
-        className={`${inputClass} ${worked ? "font-mono text-sm" : ""}`}
-      />
+      <div className="flex items-end gap-2">
+        <textarea
+          id={`answer-${question.id}`}
+          value={text}
+          onChange={(e) => onChange({ text: e.target.value })}
+          disabled={disabled}
+          maxLength={MAX_CHARS}
+          rows={worked ? 10 : 4}
+          aria-describedby={worked ? `hint-${question.id}` : undefined}
+          className={`${inputClass} ${worked ? "font-mono text-sm" : ""}`}
+        />
+        {voice === "available" && (
+          <MicButton listening={dictation.listening} onStart={dictation.start} onStop={dictation.stop} disabled={disabled} />
+        )}
+      </div>
+      {dictation.listening && (
+        <p role="status" className="text-sm text-red-700 dark:text-red-400">
+          Listening… tap the mic (or let go) when you&apos;ve finished.
+        </p>
+      )}
+      {dictation.error && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {dictation.error}
+        </p>
+      )}
+      {voice && voice !== "available" && <VoiceHint availability={voice} />}
       {worked && text.trim() && (
         <div role="region" aria-label="Preview" className="rounded-lg bg-black/5 dark:bg-white/10 px-3 py-2">
           <p className="text-xs font-medium opacity-70">Preview</p>

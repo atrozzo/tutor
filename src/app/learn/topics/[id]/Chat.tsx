@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { ChatEvent } from "@/app/api/topics/[id]/chat/route";
 import { startQuizAction } from "@/app/actions/quiz";
+import { MicButton, useAutoSend, useDictation, useSpeechAvailability, VoiceHint } from "@/components/Dictation";
 import { Markdown } from "@/components/Markdown";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
@@ -116,13 +117,30 @@ export function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
-  function submit(e?: FormEvent) {
-    e?.preventDefault();
-    const text = draft.trim();
+  function send(raw: string) {
+    const text = raw.trim();
     if (!text || busy) return;
     setDraft("");
     void talk({ message: text });
   }
+
+  function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (dictation.listening) dictation.stop();
+    send(draft);
+  }
+
+  // Voice input (S20): the transcript goes into the box; optionally sent when the student stops.
+  const voice = useSpeechAvailability();
+  const [autoSend, setAutoSend] = useAutoSend();
+  const dictation = useDictation({
+    value: draft,
+    setValue: setDraft,
+    onFinished: (text) => {
+      if (autoSend) send(text);
+      else inputRef.current?.focus();
+    },
+  });
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // Enter sends, Shift+Enter adds a line; never send mid-composition (accents, IME).
@@ -200,19 +218,45 @@ export function Chat({
         <label htmlFor="chat-input" className="sr-only">
           Your message
         </label>
-        <textarea
-          id="chat-input"
-          ref={inputRef}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={onKeyDown}
-          rows={2}
-          maxLength={MAX_CHARS}
-          placeholder="Answer or ask your tutor…  (Enter to send, Shift+Enter for a new line)"
-          disabled={!hydrated}
-          className={inputClass + " resize-y"}
-        />
-        <div className="flex justify-end">
+        <div className="flex items-end gap-2">
+          <textarea
+            id="chat-input"
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKeyDown}
+            rows={2}
+            maxLength={MAX_CHARS}
+            placeholder="Answer or ask your tutor…  (Enter to send, Shift+Enter for a new line)"
+            disabled={!hydrated}
+            className={inputClass + " resize-y"}
+            aria-describedby={dictation.listening ? "listening-note" : undefined}
+          />
+          {voice === "available" && (
+            <MicButton listening={dictation.listening} onStart={dictation.start} onStop={dictation.stop} disabled={!hydrated || busy} />
+          )}
+        </div>
+        {dictation.listening && (
+          <p id="listening-note" role="status" className="text-sm text-red-700 dark:text-red-400">
+            Listening… tap the mic (or let go) when you&apos;ve finished.
+          </p>
+        )}
+        {dictation.error && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {dictation.error}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {voice === "available" ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={autoSend} onChange={(e) => setAutoSend(e.target.checked)} />
+              Send when I stop speaking
+            </label>
+          ) : voice ? (
+            <VoiceHint availability={voice} />
+          ) : (
+            <span />
+          )}
           <button type="submit" className={buttonClass} disabled={!hydrated || busy || !draft.trim()}>
             {busy ? "Tutor is replying…" : "Send"}
           </button>
