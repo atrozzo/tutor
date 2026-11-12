@@ -10,10 +10,16 @@ import { requireUser } from "@/lib/auth/dal";
 import {
   formatMinutes,
   NEEDS_HELP_ATTEMPTS,
+  resolveWeek,
   studentDashboard,
   studentStudyTime,
+  weakAreas,
+  weekOf,
+  weeklySummary,
   type DashboardSubject,
   type StudyWeek,
+  type WeakArea,
+  type WeeklySummary,
 } from "@/lib/dashboard";
 import { WellbeingAlerts } from "@/components/flags";
 import { loadEnv } from "@/lib/env";
@@ -27,7 +33,7 @@ export default function ProgressPage(
   return (
     <PageFrame title="Progress" wide>
       <Suspense fallback={<Loading />}>
-        <Dashboard params={props.params} />
+        <Dashboard params={props.params} searchParams={props.searchParams} />
       </Suspense>
     </PageFrame>
   );
@@ -35,8 +41,10 @@ export default function ProgressPage(
 
 async function Dashboard({
   params,
+  searchParams,
 }: {
   params: Promise<{ studentId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireUser("parent");
   await connection();
@@ -46,6 +54,8 @@ async function Dashboard({
   if (!student) notFound();
 
   const passMark = loadEnv().PASS_MARK;
+  const weekParam = (await searchParams).week;
+  const week = resolveWeek(Array.isArray(weekParam) ? weekParam[0] : weekParam, new Date());
   const subjects = studentDashboard(db(), student.id, passMark);
   const weeks = studentStudyTime(db(), student.id);
   const help = subjects.flatMap((s) =>
@@ -107,6 +117,7 @@ async function Dashboard({
         <StudyChart weeks={weeks} />
       </div>
 
+
       {help.length > 0 && (
         <section
           aria-label="Needs help"
@@ -127,6 +138,9 @@ async function Dashboard({
           </ul>
         </section>
       )}
+
+      <WeekSummary studentId={student.id} week={week} summary={weeklySummary(db(), student.id, week)} current={week === weekOf(new Date())} />
+      <WeakAreas areas={weakAreas(db(), student.id)} />
 
       {subjects.length === 0 ? (
         <p className="opacity-70">No subjects yet.</p>
@@ -332,6 +346,91 @@ function StudyChart({ weeks }: { weeks: StudyWeek[] }) {
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+const weekLabel = (week: string) =>
+  new Date(`${week}T12:00:00Z`).toLocaleDateString("en-IE", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const shiftWeek = (week: string, days: number) => new Date(Date.parse(`${week}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** The child's week (S33): time studied against the week before, topics passed, quizzes and average score. */
+function WeekSummary({ studentId, week, summary: w, current }: { studentId: number; week: string; summary: WeeklySummary; current: boolean }) {
+  const diff = w.minutes - w.previousMinutes;
+  const base = `/admin/progress/${studentId}`;
+  return (
+    <section aria-labelledby="week-heading" className="space-y-3 rounded-xl border border-black/15 dark:border-white/20 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="week-heading" className="font-semibold">
+          {current ? "This week" : "Week"} (from Monday {weekLabel(week)})
+        </h3>
+        <nav aria-label="Weeks" className="flex gap-3 text-sm">
+          <Link href={`${base}?week=${shiftWeek(week, -7)}`} className="underline">
+            ‹ Previous week
+          </Link>
+          {!current && (
+            <Link href={`${base}?week=${shiftWeek(week, 7)}`} className="underline">
+              Next week ›
+            </Link>
+          )}
+        </nav>
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <dt className="text-sm opacity-70">Time studied</dt>
+          <dd className="text-xl font-semibold">{formatMinutes(w.minutes)}</dd>
+          <dd className="text-sm opacity-70">
+            {diff === 0 ? "same as the week before" : `${diff > 0 ? "▲" : "▼"} ${formatMinutes(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than the week before`}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm opacity-70">Topics passed</dt>
+          <dd className="text-xl font-semibold">{w.topicsPassed.length}</dd>
+          {w.topicsPassed.length > 0 && (
+            <dd className="text-sm opacity-70">{w.topicsPassed.map((t) => `${t.subjectName}: ${t.title}`).join(", ")}</dd>
+          )}
+        </div>
+        <div>
+          <dt className="text-sm opacity-70">Average quiz score</dt>
+          <dd className="text-xl font-semibold">{w.averageScore !== null ? `${w.averageScore}%` : "—"}</dd>
+          <dd className="text-sm opacity-70">
+            {w.quizzesMarked} {w.quizzesMarked === 1 ? "quiz" : "quizzes"} marked
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/** The learning objectives with the lowest scores in each topic's latest quiz (S33). */
+function WeakAreas({ areas }: { areas: WeakArea[] }) {
+  return (
+    <section aria-labelledby="weak-heading" className="space-y-2 rounded-xl border border-black/15 dark:border-white/20 px-4 py-3">
+      <h3 id="weak-heading" className="font-semibold">
+        Weak areas
+      </h3>
+      {areas.length === 0 ? (
+        <p className="text-sm opacity-70">Nothing to flag: no marked quiz has lost marks on an objective.</p>
+      ) : (
+        <>
+          <p className="text-sm opacity-70">Lowest-scoring learning objectives in each topic&apos;s latest quiz: good things to encourage.</p>
+          <ol className="space-y-1">
+            {areas.map((a) => (
+              <li key={`${a.topicId}-${a.objective}`} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                <span>
+                  <strong>{a.objective}</strong>{" "}
+                  <span className="opacity-70">
+                    ({a.subjectName}: {a.topicTitle})
+                  </span>
+                </span>
+                <Link href={`/admin/quizzes/${a.quizId}`} className="whitespace-nowrap tabular-nums underline" aria-label={`${a.percent}%, ${a.marks} of ${a.maxMarks} marks: open the quiz`}>
+                  {a.percent}% ({a.marks}/{a.maxMarks})
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </section>
   );
 }
