@@ -168,6 +168,9 @@ export function QuizRunner({
         setError(data.error ?? "The photo couldn't be read. Try again.");
         return;
       }
+      // Typed working that failed to save must not be retried over the steps from the photo.
+      clearTimeout(pending.current.get(q.id)?.timer);
+      pending.current.delete(q.id);
       setAnswers((a) => ({ ...a, [q.id]: { selectedOption: null, text: data.text!, photo: true } }));
       setSaveState((s) => ({ ...s, [q.id]: "saved" }));
       setPhotoVersion((v) => v + 1);
@@ -228,7 +231,7 @@ export function QuizRunner({
               key={q.id}
               type="button"
               onClick={() => go(i)}
-              disabled={!hydrated || submitting}
+              disabled={!hydrated || submitting || readingPhoto !== null}
               aria-current={i === index ? "step" : undefined}
               aria-label={`Question ${i + 1}${answered(answers[q.id]) ? ", answered" : ""}`}
               className={`h-8 w-8 rounded-full border text-sm ${
@@ -299,7 +302,7 @@ export function QuizRunner({
           Back
         </button>
         {reviewing ? (
-          <button type="button" onClick={submit} disabled={!hydrated || submitting} className={buttonClass}>
+          <button type="button" onClick={submit} disabled={!hydrated || submitting || readingPhoto !== null} className={buttonClass}>
             {submitting ? "Submitting…" : "Submit quiz"}
           </button>
         ) : (

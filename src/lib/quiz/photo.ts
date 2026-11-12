@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
@@ -91,7 +92,8 @@ export async function savePhotoAnswer(
     throw err;
   }
 
-  const relative = path.join(PHOTO_DIR, `${quizId}-${questionId}.${EXT[image.mediaType]}`);
+  // A new name for every photo: a photo still being read never overwrites the one that is the answer now.
+  const relative = path.join(PHOTO_DIR, `${quizId}-${questionId}-${now.getTime().toString(36)}${randomBytes(4).toString("hex")}.${EXT[image.mediaType]}`);
   const file = resolveInUploads(deps.uploadsDir, relative);
   await fs.promises.mkdir(path.dirname(file), { recursive: true });
   await fs.promises.writeFile(file, image.data);
@@ -110,14 +112,17 @@ export async function savePhotoAnswer(
     return { ok: true as const, previous: previous?.photoPath ?? null };
   });
   if (!saved.ok) {
-    // Keep the file only if an earlier photo of the same type is still the answer.
-    const row = db.select({ photoPath: quizAnswers.photoPath }).from(quizAnswers).where(eq(quizAnswers.questionId, questionId)).get();
-    if (row?.photoPath !== relative) await fs.promises.rm(file, { force: true });
+    await fs.promises.rm(file, { force: true });
     throw new QuizError("This quiz has been submitted: answers can't be changed.");
   }
-  // A photo replaced by one of a different type (e.g. PNG, then JPG) is removed.
-  if (saved.previous && saved.previous !== relative) await fs.promises.rm(resolveInUploads(deps.uploadsDir, saved.previous), { force: true });
+  // The photo it replaces is removed.
+  if (saved.previous) await removeAnswerPhoto(deps.uploadsDir, saved.previous);
   return steps;
+}
+
+/** Delete a photo that is no longer an answer (replaced, or the answer was cleared). */
+export async function removeAnswerPhoto(uploadsDir: string, relative: string): Promise<void> {
+  await fs.promises.rm(resolveInUploads(uploadsDir, relative), { force: true });
 }
 
 /**

@@ -61,7 +61,7 @@ describe("worked problems answered with a photo (S32)", () => {
 
     const row = db.select().from(quizAnswers).where(eq(quizAnswers.questionId, worked.id)).get()!;
     expect(row.text).toBe(MOCK_WORKING);
-    expect(row.photoPath).toBe(`answer-photos/${quiz.id}-${worked.id}.jpg`);
+    expect(row.photoPath).toMatch(new RegExp(`^answer-photos/${quiz.id}-${worked.id}-\\w+\\.jpg$`));
     expect(fs.readFileSync(path.join(uploadsDir, row.photoPath!))).toEqual(JPEG);
     // The student sees the steps (and that they came from a photo) when they come back.
     expect(studentQuiz(db, luca.id, topic.id)!.answers[worked.id]).toEqual({ selectedOption: null, text: MOCK_WORKING, photo: true });
@@ -78,17 +78,38 @@ describe("worked problems answered with a photo (S32)", () => {
   it("the student can correct the steps; the photo stays; clearing the answer drops it", async () => {
     const { db, luca, topic, quiz, worked, deps } = await openQuiz();
     await savePhotoAnswer(db, luca.id, quiz.id, worked.id, JPEG, deps);
-    saveAnswer(db, luca.id, quiz.id, worked.id, { text: "Step 1: $x^2 = 4$\nStep 2: $x = \\pm 2$" });
+    const photoPath = db.select().from(quizAnswers).where(eq(quizAnswers.questionId, worked.id)).get()!.photoPath;
+    expect(saveAnswer(db, luca.id, quiz.id, worked.id, { text: "Step 1: $x^2 = 4$\nStep 2: $x = \\pm 2$" })).toBeNull();
     expect(studentQuiz(db, luca.id, topic.id)!.answers[worked.id]).toMatchObject({ text: "Step 1: $x^2 = 4$\nStep 2: $x = \\pm 2$", photo: true });
-    saveAnswer(db, luca.id, quiz.id, worked.id, { text: "  " });
+    // Clearing hands back the photo, for the caller to delete.
+    expect(saveAnswer(db, luca.id, quiz.id, worked.id, { text: "  " })).toBe(photoPath);
     expect(studentQuiz(db, luca.id, topic.id)!.answers[worked.id]).toBeUndefined();
   });
 
-  it("a new photo of another type replaces the old file", async () => {
+  it("a new photo replaces the old file", async () => {
     const { db, luca, quiz, worked, deps, uploadsDir } = await openQuiz();
     await savePhotoAnswer(db, luca.id, quiz.id, worked.id, JPEG, deps);
     await savePhotoAnswer(db, luca.id, quiz.id, worked.id, PNG, deps);
-    expect(fs.readdirSync(path.join(uploadsDir, "answer-photos"))).toEqual([`${quiz.id}-${worked.id}.png`]);
+    const files = fs.readdirSync(path.join(uploadsDir, "answer-photos"));
+    expect(files).toHaveLength(1);
+    expect(fs.readFileSync(path.join(uploadsDir, "answer-photos", files[0]))).toEqual(PNG);
+  });
+
+  it("a quiz submitted while the photo is read keeps the answer and photo it had", async () => {
+    const { db, luca, quiz, worked, deps, uploadsDir } = await openQuiz();
+    await savePhotoAnswer(db, luca.id, quiz.id, worked.id, JPEG, deps);
+    const before = db.select().from(quizAnswers).where(eq(quizAnswers.questionId, worked.id)).get()!;
+    const submitting = {
+      ...deps,
+      client: () => {
+        submitQuiz(db, luca.id, quiz.id);
+        return client;
+      },
+    };
+    await expect(savePhotoAnswer(db, luca.id, quiz.id, worked.id, PNG, submitting)).rejects.toThrow(/has been submitted/);
+    expect(db.select().from(quizAnswers).where(eq(quizAnswers.questionId, worked.id)).get()).toEqual(before);
+    expect(fs.readdirSync(path.join(uploadsDir, "answer-photos"))).toEqual([path.basename(before.photoPath!)]);
+    expect(fs.readFileSync(path.join(uploadsDir, before.photoPath!))).toEqual(JPEG);
   });
 
   it("only for worked problems in the student's own open quiz", async () => {
@@ -104,10 +125,8 @@ describe("worked problems answered with a photo (S32)", () => {
     const { db, parent, luca, mia, quiz, worked, deps, uploadsDir } = await openQuiz();
     expect(answerPhoto(db, luca, worked.id, uploadsDir)).toBeUndefined();
     await savePhotoAnswer(db, luca.id, quiz.id, worked.id, JPEG, deps);
-    expect(answerPhoto(db, luca, worked.id, uploadsDir)).toEqual({
-      file: path.join(uploadsDir, `answer-photos/${quiz.id}-${worked.id}.jpg`),
-      contentType: "image/jpeg",
-    });
+    const photoPath = db.select().from(quizAnswers).where(eq(quizAnswers.questionId, worked.id)).get()!.photoPath!;
+    expect(answerPhoto(db, luca, worked.id, uploadsDir)).toEqual({ file: path.join(uploadsDir, photoPath), contentType: "image/jpeg" });
     expect(answerPhoto(db, parent, worked.id, uploadsDir)?.contentType).toBe("image/jpeg");
     expect(answerPhoto(db, mia, worked.id, uploadsDir)).toBeUndefined();
   });

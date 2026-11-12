@@ -220,9 +220,10 @@ export function openQuestion(db: Db, studentId: number, quizId: number, question
 
 /**
  * Save (or clear) the student's answer to one question, as they go. An empty
- * text clears the answer. Only while the quiz is open.
+ * text clears the answer. Only while the quiz is open. Returns the photo (S32)
+ * of a cleared answer, for the caller to delete, or null.
  */
-export function saveAnswer(db: Db, studentId: number, quizId: number, questionId: number, input: AnswerInput, now: Date = new Date()): void {
+export function saveAnswer(db: Db, studentId: number, quizId: number, questionId: number, input: AnswerInput, now: Date = new Date()): string | null {
   const question = openQuestion(db, studentId, quizId, questionId);
   let values: { selectedOption: number | null; text: string | null };
   if (question.kind === "multiple_choice") {
@@ -234,8 +235,8 @@ export function saveAnswer(db: Db, studentId: number, quizId: number, questionId
     if (!("text" in input)) throw new QuizError("Write your answer.");
     if (input.text.length > MAX_ANSWER_CHARS) throw new QuizError(`Answers can be up to ${MAX_ANSWER_CHARS} characters.`);
     if (!input.text.trim()) {
-      db.delete(quizAnswers).where(eq(quizAnswers.questionId, questionId)).run();
-      return;
+      const removed = db.delete(quizAnswers).where(eq(quizAnswers.questionId, questionId)).returning({ photoPath: quizAnswers.photoPath }).get();
+      return removed?.photoPath ?? null;
     }
     values = { selectedOption: null, text: input.text };
   }
@@ -243,6 +244,7 @@ export function saveAnswer(db: Db, studentId: number, quizId: number, questionId
     .values({ questionId, quizId, ...values, updatedAt: now })
     .onConflictDoUpdate({ target: quizAnswers.questionId, set: { ...values, updatedAt: now } })
     .run();
+  return null;
 }
 
 /**
