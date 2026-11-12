@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { newRequestId, reportError } from "@/lib/log";
+import { reportError, requestIdFrom } from "@/lib/log";
 import { BudgetExceededError } from "@/lib/ai/budget";
 import { db } from "@/db";
 import { AiNotConfiguredError, describeAiError, getAnthropic } from "@/lib/ai/client";
@@ -47,7 +47,7 @@ export type ChatEvent =
  * the tutor's reply as newline-delimited JSON events.
  */
 export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]/chat">) {
-  const requestId = request.headers.get("x-request-id") || newRequestId();
+  const requestId = requestIdFrom(request.headers.get("x-request-id"));
   const user = await readSessionUser();
   if (!user) return Response.json({ error: "Please sign in again." }, { status: 401 });
   if (user.role !== "student") return Response.json({ error: "Only students chat with the tutor." }, { status: 403 });

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { errorLog } from "@/db/schema";
 import { testDb } from "@/test/db";
 import { BudgetExceededError } from "./ai/budget";
-import { describeError, errorCountSince, errorsInLastDay, log, recentErrors, redact, reportError } from "./log";
+import { describeError, errorCountSince, errorsInLastDay, log, recentErrors, redact, reportError, requestIdFrom } from "./log";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -82,6 +82,32 @@ describe("error reports", () => {
     const all = db.select().from(errorLog).all();
     expect(all).toHaveLength(1000);
     expect(recentErrors(db, 1)[0].message).toBe("newest");
+  });
+
+  it("drop text that errors quote back (model replies, JSON excerpts)", () => {
+    const parse = new Anthropic.AnthropicError('Failed to parse structured output: SyntaxError: Unexpected token \'I\', "I feel sad" is not valid JSON');
+    expect(describeError(parse).message).toBe("Failed to parse structured output (details not recorded)");
+    let syntax: unknown;
+    try {
+      JSON.parse("my secret answer");
+    } catch (err) {
+      syntax = err;
+    }
+    expect(describeError(syntax).message).not.toContain("secret");
+  });
+
+  it("treat the monthly AI cap as a warning wherever it is hit", () => {
+    const db = testDb();
+    capture();
+    reportError(db, "quiz.generate", new BudgetExceededError());
+    expect(recentErrors(db)[0].level).toBe("warn");
+  });
+
+  it("keep a caller's request id only if it looks like one", () => {
+    expect(requestIdFrom("abc-123")).toBe("abc-123");
+    expect(requestIdFrom("x".repeat(500))).toMatch(/^[0-9a-f-]{36}$/);
+    expect(requestIdFrom('a"b c')).toMatch(/^[0-9a-f-]{36}$/);
+    expect(requestIdFrom(null)).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("never throw, even if recording fails", () => {

@@ -32,7 +32,13 @@ export function redact(fields: LogFields): Record<string, unknown> {
 
 export function log(level: Level, msg: string, fields: LogFields = {}): void {
   if (ORDER[level] < threshold()) return;
-  const line = JSON.stringify({ time: new Date().toISOString(), level, msg, ...redact(fields) });
+  let line: string;
+  try {
+    line = JSON.stringify({ time: new Date().toISOString(), level, msg, ...redact(fields) });
+  } catch {
+    // A field that can't be serialised (a cycle, a BigInt): keep the line without the fields.
+    line = JSON.stringify({ time: new Date().toISOString(), level, msg, requestId: fields.requestId ?? undefined });
+  }
   if (level === "error" || level === "warn") process.stderr.write(line + "\n");
   else process.stdout.write(line + "\n");
 }
@@ -53,13 +59,33 @@ const KEEP = 1000;
  * rename classes in production.
  */
 export function describeError(err: unknown): { name: string; message: string; status: number | null } {
-  if (err instanceof Error) {
-    const raw = (err as unknown as { status?: unknown }).status;
-    const status = typeof raw === "number" ? raw : null;
-    return { name: err.name || err.constructor?.name || "Error", message: err.message.replace(/\s+/g, " ").slice(0, MAX_MESSAGE), status };
+  try {
+    if (err instanceof Error) {
+      const raw = (err as unknown as { status?: unknown }).status;
+      const status = typeof raw === "number" ? raw : null;
+      const name = String(err.name || err.constructor?.name || "Error");
+      const message = withoutEchoedText(name, String(err.message ?? ""));
+      return { name, message: message.replace(/\s+/g, " ").slice(0, MAX_MESSAGE), status };
+    }
+    return { name: "Error", message: String(err).slice(0, MAX_MESSAGE), status: null };
+  } catch {
+    return { name: "Error", message: "(unreadable error)", status: null };
   }
-  return { name: "Error", message: String(err).slice(0, MAX_MESSAGE), status: null };
 }
+
+/**
+ * Some errors quote the text they failed on: the SDK's "Failed to parse structured
+ * output" (the model's reply, which can repeat a child's message or answer) and JSON
+ * SyntaxErrors (an excerpt of the input). Keep the kind of failure, never the text.
+ */
+function withoutEchoedText(name: string, message: string): string {
+  if (message.includes("Failed to parse structured output")) return "Failed to parse structured output (details not recorded)";
+  if (name === "SyntaxError") return message.replace(/"(?:[^"\\]|\\.)*"?(?:\.\.\.)?/g, '"…"');
+  return message;
+}
+
+/** The monthly AI cap is expected, not an app fault: always a warning wherever it's hit. */
+const EXPECTED = new Set(["BudgetExceededError"]);
 
 /**
  * Log an error (or warning) and keep it for the parent's error page. Never throws:
@@ -71,9 +97,13 @@ export function reportError(
   err: unknown,
   ctx: { requestId?: string | null; studentId?: number | null; level?: "warn" | "error" } = {},
 ): void {
-  const level = ctx.level ?? "error";
   const e = describeError(err);
-  log(level, `${source} failed`, { source, requestId: ctx.requestId, studentId: ctx.studentId, error: e.name, errorMessage: e.message, status: e.status });
+  const level = EXPECTED.has(e.name) ? "warn" : (ctx.level ?? "error");
+  try {
+    log(level, `${source} failed`, { source, requestId: ctx.requestId, studentId: ctx.studentId, error: e.name, errorMessage: e.message, status: e.status });
+  } catch {
+    // stdout gone: still try to keep it for the parent's page.
+  }
   if (!db) return;
   try {
     db.insert(errorLog)
@@ -84,7 +114,11 @@ export function reportError(
       .where(lt(errorLog.id, sql`(select coalesce(min(id), 0) from (select id from ${errorLog} order by id desc limit ${KEEP}))`))
       .run();
   } catch (recordErr) {
-    log("warn", "could not record an error", { source, error: describeError(recordErr).name });
+    try {
+      log("warn", "could not record an error", { source, error: describeError(recordErr).name });
+    } catch {
+      // Nothing more to do: never throw from here.
+    }
   }
 }
 
@@ -105,4 +139,12 @@ export function errorsInLastDay(db: Db, now: Date = new Date()): number {
 /** A request id: the one the proxy set (x-request-id), or a new one. */
 export function newRequestId(): string {
   return crypto.randomUUID();
+}
+
+/** Same rule as src/proxy.ts: a caller's id is kept only if it is short and plain. */
+const REQUEST_ID = /^[\w.:-]{1,100}$/;
+
+/** The caller's x-request-id if it looks like an id, else a new one. */
+export function requestIdFrom(header: string | null | undefined): string {
+  return header && REQUEST_ID.test(header) ? header : newRequestId();
 }

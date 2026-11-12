@@ -43,8 +43,15 @@ export async function onRequestError(
   context: { routeType: string; routePath: string },
 ) {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { db } = await import("./db");
   const { reportError } = await import("./lib/log");
   const id = request.headers["x-request-id"];
-  reportError(db(), `next.${context.routeType}:${context.routePath}`, err, { requestId: Array.isArray(id) ? id[0] : (id ?? null) });
+  const source = `next.${context.routeType}:${context.routePath}`;
+  const requestId = Array.isArray(id) ? id[0] : (id ?? null);
+  let database = null;
+  try {
+    database = (await import("./db")).db();
+  } catch {
+    // No database (e.g. storage failed to open): still log the line.
+  }
+  reportError(database, source, err, { requestId });
 }

@@ -11,7 +11,9 @@ import { NextResponse, type NextRequest } from "next/server";
  * chat route makes its own id.)
  */
 export function proxy(request: NextRequest) {
-  const requestId = request.headers.get("x-request-id") || crypto.randomUUID();
+  // A caller's id is kept only if it is short and plain (it ends up in logs and the error page).
+  const own = request.headers.get("x-request-id");
+  const requestId = own && /^[\w.:-]{1,100}$/.test(own) ? own : crypto.randomUUID();
   if (!request.cookies.has("tutor_session")) {
     const res = NextResponse.redirect(new URL("/login", request.url));
     res.headers.set("x-request-id", requestId);
