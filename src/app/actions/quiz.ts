@@ -7,10 +7,11 @@ import { z } from "zod";
 import { db } from "@/db";
 import { getAnthropic } from "@/lib/ai/client";
 import { requireUser } from "@/lib/auth/dal";
-import { loadEnv } from "@/lib/env";
+import { dataPaths, loadEnv } from "@/lib/env";
 import { MAX_ANSWER_CHARS } from "@/db/schema";
 import { getTutorContext } from "@/lib/chat";
 import { openSession, rollOver, sessionMessages } from "@/lib/chatSessions";
+import { removeAnswerPhoto } from "@/lib/quiz/photo";
 import {
   gradeQuiz,
   QuizError,
@@ -59,7 +60,8 @@ export async function saveAnswerAction(quizId: number, questionId: number, answe
   const parsed = z.tuple([Id, Id, Answer]).safeParse([quizId, questionId, answer]);
   if (!parsed.success) return { ok: false, error: `Answers can be up to ${MAX_ANSWER_CHARS} characters.` };
   try {
-    saveAnswer(db(), user.id, ...parsed.data);
+    const removedPhoto = saveAnswer(db(), user.id, ...parsed.data);
+    if (removedPhoto) await removeAnswerPhoto(dataPaths().uploadsDir, removedPhoto);
     return { ok: true };
   } catch (err) {
     if (err instanceof QuizError) return { ok: false, error: err.message };

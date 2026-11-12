@@ -8,6 +8,8 @@ import { useVoiceSettings, VoiceSettingsPanel } from "@/components/voiceSettings
 import { Markdown } from "@/components/Markdown";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
+import { AnswerPhoto } from "@/components/AnswerPhoto";
+import { shrinkPhoto } from "@/lib/shrinkPhoto";
 import type { QuestionKind } from "@/db/enums";
 import type { StudentAnswer, StudentQuestion } from "@/lib/quiz/service";
 
@@ -48,6 +50,9 @@ export function QuizRunner({
   const [saveState, setSaveState] = useState<Record<number, SaveState>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** The question whose photo is being read (S32), and a counter so a new photo isn't served from the cache. */
+  const [readingPhoto, setReadingPhoto] = useState<number | null>(null);
+  const [photoVersion, setPhotoVersion] = useState(0);
   const pending = useRef(new Map<number, { answer: { selectedOption: number } | { text: string }; timer?: ReturnType<typeof setTimeout> }>());
 
   const micAvailability = useSpeechAvailability();
@@ -135,7 +140,11 @@ export function QuizRunner({
     setError(null);
     setAnswers((a) => ({
       ...a,
-      [q.id]: "selectedOption" in answer ? { selectedOption: answer.selectedOption, text: null } : { selectedOption: null, text: answer.text },
+      [q.id]:
+        "selectedOption" in answer
+          ? { selectedOption: answer.selectedOption, text: null }
+          : // Correcting the steps read from a photo keeps the photo; clearing the answer drops it.
+            { selectedOption: null, text: answer.text, photo: !!a[q.id]?.photo && !!answer.text.trim() },
     }));
     const previous = pending.current.get(q.id);
     clearTimeout(previous?.timer);
@@ -143,6 +152,33 @@ export function QuizRunner({
     // A choice is saved at once; typing is saved after a short pause.
     const delay = "selectedOption" in answer ? 0 : SAVE_DELAY_MS;
     pending.current.set(q.id, { answer, timer: setTimeout(() => void save(q.id), delay) });
+  }
+
+  /** Answer a worked problem with a photo of the working (S32): the AI reads it and the steps become the answer. */
+  async function answerWithPhoto(q: StudentQuestion, file: File) {
+    setError(null);
+    setReadingPhoto(q.id);
+    try {
+      // Anything typed is saved first, so it can't land after (and over) the steps from the photo.
+      await save(q.id);
+      const body = await shrinkPhoto(file);
+      const res = await fetch(`/api/quizzes/${quizId}/answers/${q.id}/photo`, { method: "PUT", body });
+      const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+      if (!res.ok || !data.text) {
+        setError(data.error ?? "The photo couldn't be read. Try again.");
+        return;
+      }
+      // Typed working that failed to save must not be retried over the steps from the photo.
+      clearTimeout(pending.current.get(q.id)?.timer);
+      pending.current.delete(q.id);
+      setAnswers((a) => ({ ...a, [q.id]: { selectedOption: null, text: data.text!, photo: true } }));
+      setSaveState((s) => ({ ...s, [q.id]: "saved" }));
+      setPhotoVersion((v) => v + 1);
+    } catch {
+      setError("The photo couldn't be sent. Check your connection and try again.");
+    } finally {
+      setReadingPhoto(null);
+    }
   }
 
   async function go(to: number) {
@@ -195,7 +231,7 @@ export function QuizRunner({
               key={q.id}
               type="button"
               onClick={() => go(i)}
-              disabled={!hydrated || submitting}
+              disabled={!hydrated || submitting || readingPhoto !== null}
               aria-current={i === index ? "step" : undefined}
               aria-label={`Question ${i + 1}${answered(answers[q.id]) ? ", answered" : ""}`}
               className={`h-8 w-8 rounded-full border text-sm ${
@@ -215,7 +251,13 @@ export function QuizRunner({
           </p>
           <Markdown text={question.prompt} />
           {canSpeak && <ReadQuestion question={question} />}
-          <AnswerInput question={question} answer={answers[question.id]} disabled={!hydrated || submitting} onChange={(a) => change(question, a)} />
+          <AnswerInput
+            question={question}
+            answer={answers[question.id]}
+            disabled={!hydrated || submitting || readingPhoto !== null}
+            onChange={(a) => change(question, a)}
+            photo={{ quizId, version: photoVersion, reading: readingPhoto === question.id, onPhoto: (file) => answerWithPhoto(question, file) }}
+          />
           <p className="text-xs opacity-70" aria-live="polite" data-save-state={state ?? "idle"}>
             {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? "Not saved yet — it will be retried." : " "}
           </p>
@@ -254,17 +296,17 @@ export function QuizRunner({
         <button
           type="button"
           onClick={() => go(index - 1)}
-          disabled={!hydrated || index === 0 || submitting}
+          disabled={!hydrated || index === 0 || submitting || readingPhoto !== null}
           className="rounded-lg border px-5 py-3 disabled:opacity-40"
         >
           Back
         </button>
         {reviewing ? (
-          <button type="button" onClick={submit} disabled={!hydrated || submitting} className={buttonClass}>
+          <button type="button" onClick={submit} disabled={!hydrated || submitting || readingPhoto !== null} className={buttonClass}>
             {submitting ? "Submitting…" : "Submit quiz"}
           </button>
         ) : (
-          <button type="button" onClick={() => go(index + 1)} disabled={!hydrated || submitting} className={buttonClass}>
+          <button type="button" onClick={() => go(index + 1)} disabled={!hydrated || submitting || readingPhoto !== null} className={buttonClass}>
             {index === total - 1 ? "Review answers" : "Next"}
           </button>
         )}
@@ -273,16 +315,20 @@ export function QuizRunner({
   );
 }
 
+type PhotoProps = { quizId: number; version: number; reading: boolean; onPhoto: (file: File) => void };
+
 function AnswerInput({
   question,
   answer,
   disabled,
   onChange,
+  photo,
 }: {
   question: StudentQuestion;
   answer: StudentAnswer | undefined;
   disabled: boolean;
   onChange: (a: { selectedOption: number } | { text: string }) => void;
+  photo: PhotoProps;
 }) {
   if (question.kind === "multiple_choice" && question.options) {
     return (
@@ -313,20 +359,34 @@ function AnswerInput({
     );
   }
 
-  return <TextAnswer key={question.id} question={question} text={answer?.text ?? ""} disabled={disabled} onChange={onChange} />;
+  return (
+    <TextAnswer
+      key={question.id}
+      question={question}
+      text={answer?.text ?? ""}
+      hasPhoto={!!answer?.photo}
+      disabled={disabled}
+      onChange={onChange}
+      photo={photo}
+    />
+  );
 }
 
 /** Short answer or worked problem: typed, or spoken with the mic (S20). */
 function TextAnswer({
   question,
   text,
+  hasPhoto,
   disabled,
   onChange,
+  photo,
 }: {
   question: StudentQuestion;
   text: string;
+  hasPhoto: boolean;
   disabled: boolean;
   onChange: (a: { text: string }) => void;
+  photo: PhotoProps;
 }) {
   const worked = question.kind === "worked_problem";
   const { settings } = useVoiceSettings();
@@ -345,8 +405,23 @@ function TextAnswer({
       </label>
       {worked && (
         <p id={`hint-${question.id}`} className="text-sm opacity-75">
-          Write each step on its own line. For maths use dollar signs, e.g. $x^2 + 3 = 7$.
+          Write each step on its own line. For maths use dollar signs, e.g. $x^2 + 3 = 7$. Or take a photo of your working on paper.
         </p>
+      )}
+      {worked && <PhotoButtons disabled={disabled} reading={photo.reading} replacing={!!text.trim()} onPhoto={photo.onPhoto} />}
+      {photo.reading && (
+        <p role="status" className="text-sm">
+          Reading your working…
+        </p>
+      )}
+      {worked && hasPhoto && !photo.reading && (
+        <div role="region" aria-label="Your photo" className="space-y-2 rounded-lg border border-blue-600/40 bg-blue-600/5 px-3 py-2">
+          <p className="text-sm">
+            <strong>Check the steps below match your photo.</strong> Fix anything that was read wrong before you submit: the steps are
+            what gets marked.
+          </p>
+          <AnswerPhoto quizId={photo.quizId} questionId={question.id} version={photo.version} label="Photo of your working" />
+        </div>
       )}
       <div className="flex items-end gap-2">
         <textarea
@@ -381,6 +456,42 @@ function TextAnswer({
           <Markdown text={text.replace(/\n/g, "  \n")} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Take a photo of the working (camera on a phone or tablet) or choose one already taken (S32). */
+function PhotoButtons({
+  disabled,
+  reading,
+  replacing,
+  onPhoto,
+}: {
+  disabled: boolean;
+  reading: boolean;
+  replacing: boolean;
+  onPhoto: (file: File) => void;
+}) {
+  const camera = useRef<HTMLInputElement>(null);
+  const library = useRef<HTMLInputElement>(null);
+  function picked(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // the same photo can be chosen again
+    if (!file) return;
+    if (replacing && !window.confirm("Replace your working with the steps from this photo?")) return;
+    onPhoto(file);
+  }
+  const off = disabled || reading;
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={() => camera.current?.click()} disabled={off} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">
+        📷 Take a photo
+      </button>
+      <button type="button" onClick={() => library.current?.click()} disabled={off} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">
+        Upload a photo
+      </button>
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={picked} aria-label="Camera for a photo" />
+      <input ref={library} type="file" accept="image/*,.heic,.heif" hidden onChange={picked} aria-label="Choose a photo" />
     </div>
   );
 }

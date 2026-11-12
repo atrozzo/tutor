@@ -137,7 +137,12 @@ export type StudentQuestion = {
   maxMarks: number;
 };
 
-export type StudentAnswer = { selectedOption: number | null; text: string | null };
+export type StudentAnswer = {
+  selectedOption: number | null;
+  text: string | null;
+  /** A worked problem answered with a photo (S32); `text` is what was read from it. */
+  photo?: boolean;
+};
 
 export type StudentQuiz = {
   id: number;
@@ -173,11 +178,11 @@ export function studentQuiz(db: Db, studentId: number, topicId: number): Student
     .all();
   const answers: Record<number, StudentAnswer> = {};
   for (const a of db
-    .select({ questionId: quizAnswers.questionId, selectedOption: quizAnswers.selectedOption, text: quizAnswers.text })
+    .select({ questionId: quizAnswers.questionId, selectedOption: quizAnswers.selectedOption, text: quizAnswers.text, photoPath: quizAnswers.photoPath })
     .from(quizAnswers)
     .where(eq(quizAnswers.quizId, quiz.id))
     .all()) {
-    answers[a.questionId] = { selectedOption: a.selectedOption, text: a.text };
+    answers[a.questionId] = { selectedOption: a.selectedOption, text: a.text, ...(a.photoPath ? { photo: true } : {}) };
   }
   return {
     id: quiz.id,
@@ -201,7 +206,7 @@ export function quizInProgress(db: Db, studentId: number, topicId: number): bool
 export type AnswerInput = { selectedOption: number } | { text: string };
 
 /** The question, if it belongs to an open (unsubmitted) quiz of this student. */
-function openQuestion(db: Db, studentId: number, quizId: number, questionId: number) {
+export function openQuestion(db: Db, studentId: number, quizId: number, questionId: number) {
   const row = db
     .select({ kind: quizQuestions.kind, options: quizQuestions.options, status: quizzes.status })
     .from(quizQuestions)
@@ -215,9 +220,10 @@ function openQuestion(db: Db, studentId: number, quizId: number, questionId: num
 
 /**
  * Save (or clear) the student's answer to one question, as they go. An empty
- * text clears the answer. Only while the quiz is open.
+ * text clears the answer. Only while the quiz is open. Returns the photo (S32)
+ * of a cleared answer, for the caller to delete, or null.
  */
-export function saveAnswer(db: Db, studentId: number, quizId: number, questionId: number, input: AnswerInput, now: Date = new Date()): void {
+export function saveAnswer(db: Db, studentId: number, quizId: number, questionId: number, input: AnswerInput, now: Date = new Date()): string | null {
   const question = openQuestion(db, studentId, quizId, questionId);
   let values: { selectedOption: number | null; text: string | null };
   if (question.kind === "multiple_choice") {
@@ -229,8 +235,8 @@ export function saveAnswer(db: Db, studentId: number, quizId: number, questionId
     if (!("text" in input)) throw new QuizError("Write your answer.");
     if (input.text.length > MAX_ANSWER_CHARS) throw new QuizError(`Answers can be up to ${MAX_ANSWER_CHARS} characters.`);
     if (!input.text.trim()) {
-      db.delete(quizAnswers).where(eq(quizAnswers.questionId, questionId)).run();
-      return;
+      const removed = db.delete(quizAnswers).where(eq(quizAnswers.questionId, questionId)).returning({ photoPath: quizAnswers.photoPath }).get();
+      return removed?.photoPath ?? null;
     }
     values = { selectedOption: null, text: input.text };
   }
@@ -238,6 +244,7 @@ export function saveAnswer(db: Db, studentId: number, quizId: number, questionId
     .values({ questionId, quizId, ...values, updatedAt: now })
     .onConflictDoUpdate({ target: quizAnswers.questionId, set: { ...values, updatedAt: now } })
     .run();
+  return null;
 }
 
 /**
@@ -310,6 +317,7 @@ export async function gradeQuiz(db: Db, quizId: number, deps: GradeDeps): Promis
         rubric: question.rubric,
         modelAnswer: question.modelAnswer,
         answer: answer!.text!,
+        fromPhoto: !!answer!.photoPath,
       }));
     const grades = await requestGrades(deps.client(), {
       model: deps.model,
@@ -411,7 +419,7 @@ export function resultsOf(db: Db, quiz: Quiz): QuizResults | undefined {
     correctOption: q.correctOption,
     modelAnswer: q.modelAnswer,
     rubric: q.rubric,
-    answer: a && (a.selectedOption !== null || a.text) ? { selectedOption: a.selectedOption, text: a.text } : null,
+    answer: a && (a.selectedOption !== null || a.text) ? { selectedOption: a.selectedOption, text: a.text, ...(a.photoPath ? { photo: true } : {}) } : null,
     score: a?.score ?? null,
     feedback: a?.feedback ?? null,
     aiScore: a?.aiScore ?? null,

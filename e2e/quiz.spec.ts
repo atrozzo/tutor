@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { fakeSpeech, fakeSynthesis } from "./fake-speech";
 import { chooseFiles, ensureAccounts, logOutViaRequest, LUCA, PARENT, signIn } from "./helpers";
 
+/** An 8×8 white PNG: the stand-in API reads any photo as the same three steps. */
+const PHOTO_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAD0lEQVR4nGP4jwMwDC0JALoev0Ewkwr8AAAAAElFTkSuQmCC";
+
 // S15. The stand-in API writes a quiz from the objectives it is sent (a multiple-choice
 // and a short-answer question per objective, plus a worked problem). Material containing
 // TRIGGER_QUIZ_FAIL makes the first quiz request fail (with the SDK's retries).
@@ -182,6 +185,40 @@ test("answers and the open question survive a reload", async ({ page }) => {
   await expect(question(1).getByLabel("Option B")).toBeChecked();
 });
 
+test("a worked problem can be answered with a photo: the steps are read, shown to check and correct, and kept with the photo", async ({ page }) => {
+  await openTopic(page);
+  await page.goto(`${topicUrl}/quiz`);
+  const nav = page.getByRole("navigation", { name: "Questions" });
+  await expect(nav.getByRole("button").first()).toBeVisible();
+  const total = await nav.getByRole("button").count();
+  await nav.getByRole("button", { name: new RegExp(`^Question ${total}`) }).click();
+  const worked = page.getByRole("region", { name: `Question ${total}`, exact: true });
+  await expect(worked).toContainText("Worked problem");
+  await expect(worked.getByRole("button", { name: "📷 Take a photo" })).toBeVisible();
+  await expect(worked.getByLabel("Your working")).toHaveValue(/TRIGGER_GRADE_FAIL/);
+
+  // Replacing typed working asks first.
+  let asked = "";
+  page.once("dialog", (d) => {
+    asked = d.message();
+    void d.accept();
+  });
+  await worked.getByLabel("Choose a photo").setInputFiles({ name: "working.png", mimeType: "image/png", buffer: Buffer.from(PHOTO_PNG, "base64") });
+  await expect(worked.getByLabel("Your working")).toHaveValue("Step 1: $x^2 + 3 = 7$\nStep 2: $x^2 = 4$\nStep 3: $x = 2$", { timeout: 15_000 });
+  expect(asked).toContain("Replace your working");
+  const photo = worked.getByRole("region", { name: "Your photo" });
+  await expect(photo).toContainText("Check the steps below match your photo");
+  await expect.poll(() => photo.getByRole("img", { name: "Photo of your working" }).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(worked.getByRole("region", { name: "Preview" }).locator(".katex")).toHaveCount(3);
+
+  // The student corrects a step; the photo stays with the answer, also after a reload.
+  await worked.getByLabel("Your working").fill("Step 1: $x^2 + 3 = 7$\nStep 2: $x^2 = 4$\nStep 3: $x = \\pm 2$ TRIGGER_GRADE_FAIL");
+  await expect(worked.locator('[data-save-state="saved"]')).toBeVisible();
+  await page.reload();
+  await expect(worked.getByLabel("Your working")).toHaveValue(/x = \\pm 2\$ TRIGGER_GRADE_FAIL$/);
+  await expect(worked.getByRole("region", { name: "Your photo" })).toBeVisible();
+});
+
 test("submitting scores multiple choice at once, marks written answers with feedback, and shows the total", async ({ page }) => {
   await openTopic(page);
   await page.goto(`${topicUrl}/quiz`);
@@ -218,6 +255,10 @@ test("submitting scores multiple choice at once, marks written answers with feed
   await expect(q2.getByRole("note", { name: "Feedback" })).toContainText("Mock feedback for question 2: 1 of 2.");
   await q2.getByText("A good answer").click();
   await expect(q2).toContainText("A clear answer to");
+  // The worked problem (answered with a photo): its photo, and feedback that names a step.
+  const workedResult = answers.getByRole("listitem", { name: `Question ${total}` });
+  await expect(workedResult.getByRole("img", { name: "Photo of your working" })).toBeVisible();
+  await expect(workedResult.getByRole("note", { name: "Feedback" })).toContainText("Step 3:");
   await expect(answers.getByRole("listitem", { name: "Question 4" })).toContainText("0 / 2");
   await expect(answers.getByRole("listitem", { name: "Question 4" })).toContainText("Not answered");
 
