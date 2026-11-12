@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { HandsFree, type HandsFreeState } from "@/lib/speech/handsFree";
 import { webSpeechProvider, type SpeechProvider } from "@/lib/speech/provider";
 import { speechErrorMessage, withSpoken } from "@/lib/speech/transcript";
-import { stopSpeaking, useSpeakingId } from "./readAloud";
+import { isSpeaking, stopSpeaking, useSpeakingId } from "./readAloud";
 
 export type HandsFreeApi = {
   start: (tutorBusy: boolean) => void;
@@ -24,7 +24,8 @@ export function useHandsFree({
   setDraft,
   provider = webSpeechProvider,
 }: {
-  send: (text: string) => void;
+  /** Sends the message; false if it couldn't be sent (e.g. the tutor is still replying). */
+  send: (text: string) => boolean;
   setDraft: (text: string) => void;
   provider?: SpeechProvider;
 }): { state: HandsFreeState; note: string | null; api: HandsFreeApi } {
@@ -76,7 +77,13 @@ export function useHandsFree({
       },
       stopListening,
       stopSpeaking,
-      send: (text) => sendRef.current(text),
+      send: (text) => {
+        // Not sent: give the words back in the box and pause, rather than wait forever.
+        if (!sendRef.current(text)) {
+          draftRef.current(text);
+          c.failed("Couldn't send that. Tap to carry on.");
+        }
+      },
       onState: (s, n) => {
         setState(s);
         setNote(n ?? null);
@@ -101,7 +108,12 @@ export function useHandsFree({
       start: (busy) => ctl.current?.start(busy),
       stop: () => ctl.current?.stop(),
       togglePause: () => ctl.current?.togglePause(),
-      replied: (text, willSpeak) => ctl.current?.replied(text, willSpeak),
+      replied: (text, willSpeak) => {
+        ctl.current?.replied(text, willSpeak);
+        // Nothing was actually read out (no voice, or nothing speakable): the speaking
+        // id never changed, so don't wait for it to end.
+        if (willSpeak && !isSpeaking()) ctl.current?.doneSpeaking();
+      },
       replyFailed: (reason) => ctl.current?.replyFailed(reason),
       sentManually: () => ctl.current?.sentManually(),
     }),

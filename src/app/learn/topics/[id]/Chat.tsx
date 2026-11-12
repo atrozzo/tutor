@@ -108,7 +108,9 @@ export function Chat({
         }
       }
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : "Couldn't reach the tutor. Check the connection and try again.");
+      const message = err instanceof Error && err.message ? err.message : "Couldn't reach the tutor. Check the connection and try again.";
+      setError(message);
+      handsFree.api.replyFailed(message);
       // The question never reached the server: give it back so nothing is lost.
       if ("message" in body && !gotUserEcho) setDraft(body.message);
     } finally {
@@ -127,13 +129,14 @@ export function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
-  function send(raw: string) {
+  function send(raw: string): boolean {
     const text = raw.trim();
-    if (!text || busy) return;
+    if (!text || busy) return false;
     stopSpeaking(); // a new message stops the tutor talking
     handsFree.api.sentManually();
     setDraft("");
     void talk({ message: text });
+    return true;
   }
 
   function submit(e?: FormEvent) {
