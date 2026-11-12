@@ -16,27 +16,36 @@ const Ctx = createContext<{
 export function VoiceSettingsProvider({ initial, children }: { initial: VoiceSettings; children: ReactNode }) {
   const [settings, setSettings] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const update = useCallback(
-    (change: Partial<VoiceSettings>) => {
-      setError(null);
-      const previous = settings;
-      setSettings({ ...settings, ...change });
-      if (change.mode === "text") stopSpeaking();
-      saveVoiceSettingsAction(change)
-        .then((res) => {
-          if (res.ok) setSettings(res.settings);
-          else {
-            setSettings(previous);
-            setError(res.error);
-          }
-        })
-        .catch(() => {
-          setSettings(previous);
-          setError("Your settings couldn't be saved. Check the connection and try again.");
-        });
-    },
-    [settings],
-  );
+  const update = useCallback((change: Partial<VoiceSettings>) => {
+    setError(null);
+    let previous: VoiceSettings | null = null;
+    setSettings((current) => {
+      previous = current;
+      return { ...current, ...change };
+    });
+    if (change.mode === "text") stopSpeaking();
+    // A failed save puts back only what this change touched, and only if nothing newer changed it since.
+    const revert = () =>
+      setSettings((current) => {
+        if (!previous) return current;
+        const back = { ...current };
+        for (const key of Object.keys(change) as (keyof VoiceSettings)[]) {
+          if (current[key] === change[key]) (back as Record<string, unknown>)[key] = previous[key];
+        }
+        return back;
+      });
+    saveVoiceSettingsAction(change)
+      .then((res) => {
+        if (!res.ok) {
+          revert();
+          setError(res.error);
+        }
+      })
+      .catch(() => {
+        revert();
+        setError("Your settings couldn't be saved. Check the connection and try again.");
+      });
+  }, []);
   return <Ctx.Provider value={{ settings, update, error }}>{children}</Ctx.Provider>;
 }
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fakeSpeech } from "./fake-speech";
+import { fakeSpeech, fakeSynthesis } from "./fake-speech";
 import { chooseFiles, ensureAccounts, logOutViaRequest, LUCA, PARENT, signIn } from "./helpers";
 
 // S15. The stand-in API writes a quiz from the objectives it is sent (a multiple-choice
@@ -115,15 +115,25 @@ test("the tutor chat is closed while the quiz is open", async ({ page }) => {
 
 test("one question per screen: choose, type or speak, show working with a maths preview, back and next", async ({ page }) => {
   await fakeSpeech(page, { phrases: ["front", "front top and side views"] });
+  await fakeSynthesis(page);
   await openTopic(page);
   await page.goto(`${topicUrl}/quiz`);
   const question = (n: number) => page.getByRole("region", { name: `Question ${n}`, exact: true });
 
   // 1: multiple choice.
   await expect(question(1)).toContainText("Multiple choice");
+  // Voice mode: the question can be read aloud; moving on stops it.
+  await question(1).getByRole("button", { name: "Read the question aloud" }).click();
+  await expect(question(1).getByRole("button", { name: "Stop reading" })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __spoken: { text: string }[] }).__spoken.map((u) => u.text).join(" ")))
+    .toContain("A: The first idea.");
   await question(1).getByLabel("Option B").check();
   await expect(question(1).locator('[data-save-state="saved"]')).toBeVisible();
+  const cancels = await page.evaluate(() => (window as unknown as { __cancels: number }).__cancels);
   await page.getByRole("button", { name: "Next" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __cancels: number }).__cancels)).toBeGreaterThan(cancels);
+  await expect(page.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
 
   // 2: short answer.
   await expect(page.getByText(/^Question 2 of \d+$/)).toBeVisible();

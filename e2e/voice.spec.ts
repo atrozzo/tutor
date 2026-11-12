@@ -212,6 +212,21 @@ test("without text-to-speech, the read-aloud controls are hidden", async ({ page
   await expect(page.getByRole("group", { name: "Read aloud" })).toHaveCount(0);
 });
 
+test("a device with only online voices never reads aloud, so replies don't leave for another company", async ({ page }) => {
+  await openTopic(page, { phrases: PHRASES }, "online-only");
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toBeVisible(); // the page is ready
+  await expect(page.getByRole("group", { name: "Read aloud" })).toHaveCount(0);
+  await page.getByLabel("Your message").fill("Who was Apollo?");
+  await page.getByLabel("Your message").press("Enter");
+  await expect(conversation(page).locator('[data-role="user"]').last()).toHaveText("Who was Apollo?");
+  await expect(page.locator('[data-streaming="true"]')).toHaveCount(0, { timeout: 15_000 });
+  expect(await page.evaluate(() => (window as unknown as { __spoken: unknown[] }).__spoken.length)).toBe(0);
+  // Voice settings only offer the mic option, no voices.
+  await page.getByText("Voice settings").click();
+  await expect(page.getByRole("combobox", { name: "Voice", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Send when I stop speaking")).toBeVisible();
+});
+
 // ---------------------------------------------------------------- S22 voice settings
 
 const spokenLast = (page: Page) =>

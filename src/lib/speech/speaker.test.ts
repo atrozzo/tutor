@@ -16,14 +16,17 @@ describe("choosing a voice", () => {
     expect(pickVoice([voices[3]])).toBeUndefined();
     expect(pickVoice(voices, "missing")?.voiceURI).toBe("ie");
   });
-  it("prefers on-device voices over network ones in the same language", () => {
+  it("never uses a network voice, even if chosen or the only one", () => {
     const gb = [
       { voiceURI: "google-gb", lang: "en-GB", localService: false },
       { voiceURI: "local-gb", lang: "en-GB", localService: true },
     ];
     expect(pickVoice(gb)?.voiceURI).toBe("local-gb");
-    expect(pickVoice([gb[0]])?.voiceURI).toBe("google-gb");
-    // A chosen voice is only used if it's on-device (S22): a stored choice never picks a network voice.
     expect(pickVoice(gb, "google-gb")?.voiceURI).toBe("local-gb");
+    // Only network English voices: nothing is read aloud.
+    expect(pickVoice([gb[0]])).toBeUndefined();
+    expect(pickVoice([gb[0], { voiceURI: "fr", lang: "fr-FR", localService: true }])).toBeUndefined();
+    // A non-English chosen voice isn't used either.
+    expect(pickVoice([...gb, { voiceURI: "fr", lang: "fr-FR" }], "fr")?.voiceURI).toBe("local-gb");
   });
 });

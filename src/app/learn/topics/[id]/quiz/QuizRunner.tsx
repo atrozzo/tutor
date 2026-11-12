@@ -53,6 +53,10 @@ export function QuizRunner({
   const micAvailability = useSpeechAvailability();
   const { settings: voiceSettings } = useVoiceSettings();
   const canSpeak = useCanSpeak() && voiceSettings.mode === "voice";
+  // Reading stops when the student moves to another question, or leaves.
+  useEffect(() => {
+    stopSpeaking();
+  }, [index]);
   useEffect(() => () => stopSpeaking(), []);
 
   const total = questions.length;
