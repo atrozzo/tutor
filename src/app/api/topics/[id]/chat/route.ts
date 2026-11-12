@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { newRequestId, reportError } from "@/lib/log";
+import { BudgetExceededError } from "@/lib/ai/budget";
 import { db } from "@/db";
 import { AiNotConfiguredError, describeAiError, getAnthropic } from "@/lib/ai/client";
 import { logUsage } from "@/lib/ai/usage";
@@ -45,6 +47,7 @@ export type ChatEvent =
  * the tutor's reply as newline-delimited JSON events.
  */
 export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]/chat">) {
+  const requestId = request.headers.get("x-request-id") || newRequestId();
   const user = await readSessionUser();
   if (!user) return Response.json({ error: "Please sign in again." }, { status: 401 });
   if (user.role !== "student") return Response.json({ error: "Only students chat with the tutor." }, { status: 403 });
@@ -138,6 +141,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
             return;
           }
         } catch (err) {
+          reportError(db(), "chat.guard", err instanceof GuardUnavailableError ? (err.cause ?? err) : err, {
+            requestId,
+            studentId: user.id,
+            level: err instanceof BudgetExceededError ? "warn" : "error",
+          });
           // Fail closed: an unchecked message never reaches the tutor. Retry checks it again.
           const message = err instanceof GuardUnavailableError && !(err.cause instanceof AiNotConfiguredError) ? err.message : describeAiError(err instanceof GuardUnavailableError ? err.cause : err);
           if (!request.signal.aborted) send(controller, { type: "error", message });
@@ -180,6 +188,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
         }
       } catch (err) {
         if (!request.signal.aborted) {
+          reportError(db(), "chat.tutor", err, { requestId, studentId: user.id, level: err instanceof BudgetExceededError ? "warn" : "error" });
           send(controller, { type: "error", message: err instanceof ChatError ? err.message : describeAiError(err) });
         }
       } finally {
@@ -189,6 +198,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
   });
 
   return new Response(stream, {
-    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "x-request-id": requestId },
   });
 }

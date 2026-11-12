@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { reportError } from "@/lib/log";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { documents, documentTexts, type DocumentKind, type ExtractionStatus } from "@/db/schema";
@@ -113,6 +114,8 @@ export async function runExtraction(
           .run();
       });
     } catch (err) {
+      // Usually a damaged or unusual file: a warning, not an app error.
+      reportError(db, "extraction", err, { level: "warn" });
       status = "failed";
       const message = err instanceof Error && err.message ? err.message : "This file couldn't be read.";
       db.update(documents)

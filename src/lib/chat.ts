@@ -161,7 +161,9 @@ export function historyToMessages(history: ChatMessage[]): Anthropic.Beta.BetaMe
   return start < 0 ? [] : recent.slice(start).map((m) => ({ role: m.role, content: m.content }));
 }
 
-export class ChatError extends Error {}
+export class ChatError extends Error {
+  override name = "ChatError";
+}
 
 /**
  * Fixed rules, then the topic context, then (if any) notes on earlier sessions.

@@ -12,6 +12,7 @@ import { BackupPanel } from "@/components/backups";
 import { BudgetBanner } from "@/components/budget";
 import { backupHealth } from "@/lib/backup";
 import { dataPaths, loadEnv } from "@/lib/env";
+import { errorsInLastDay } from "@/lib/log";
 import { WellbeingAlerts } from "@/components/flags";
 import { budgetStatus } from "@/lib/ai/budget";
 import { unacknowledgedWellbeing } from "@/lib/flags";
@@ -34,6 +35,7 @@ async function AdminHome() {
   const students = listLoginProfiles(db()).filter((p) => p.role === "student");
   const fileCounts = documentCounts(db());
   const env = loadEnv();
+  const errorsToday = errorsInLastDay(db());
 
   return (
     <div className="space-y-8">
@@ -52,6 +54,9 @@ async function AdminHome() {
         </Link>
         <Link href="/admin/usage" className="underline">
           AI usage and cap →
+        </Link>
+        <Link href="/admin/errors" className="underline">
+          Recent errors{errorsToday > 0 ? ` (${errorsToday} in the last day)` : ""} →
         </Link>
       </nav>
 

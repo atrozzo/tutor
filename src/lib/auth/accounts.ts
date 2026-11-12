@@ -8,6 +8,7 @@ export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCKOUT_MS = 5 * 60 * 1000;
 
 export class SetupAlreadyDoneError extends Error {
+  override name = "SetupAlreadyDoneError";
   constructor() {
     super("Accounts already exist");
   }

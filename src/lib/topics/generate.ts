@@ -42,7 +42,9 @@ export type TopicRequest = {
   material: string;
 };
 
-export class TopicGenerationError extends Error {}
+export class TopicGenerationError extends Error {
+  override name = "TopicGenerationError";
+}
 
 /** Ask Claude for a topic plan. Throws TopicGenerationError for refusals, truncation or unusable output. */
 export async function requestTopicPlan(

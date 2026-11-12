@@ -54,7 +54,9 @@ export type QuizRequest = {
   onUsage?: (usage: UsageLike, model: string) => void;
 };
 
-export class QuizGenerationError extends Error {}
+export class QuizGenerationError extends Error {
+  override name = "QuizGenerationError";
+}
 
 export type NormalisedQuestion = {
   kind: QuestionKind;

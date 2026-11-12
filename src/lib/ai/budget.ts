@@ -15,6 +15,7 @@ export const MIN_CAP = 1;
 export const MAX_CAP = 1000;
 
 export class BudgetExceededError extends Error {
+  override name = "BudgetExceededError";
   constructor() {
     super("The tutor has used this month's AI allowance, so it's resting until next month. Ask your parent if you need it sooner.");
   }

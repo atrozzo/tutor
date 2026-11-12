@@ -38,6 +38,7 @@ export type GuardResult = {
 };
 
 export class GuardUnavailableError extends Error {
+  override name = "GuardUnavailableError";
   constructor(cause?: unknown) {
     super("I couldn't check that message. Please try again.", { cause });
   }

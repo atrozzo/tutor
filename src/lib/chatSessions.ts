@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { reportError } from "@/lib/log";
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { chatMessages, chatSessions, type ChatMessage, type ChatSession } from "@/db/schema";
@@ -119,7 +120,8 @@ export async function summariseSession(
       .trim();
     if (response.stop_reason === "refusal" || !text) return fallbackSummary(visible);
     return text;
-  } catch {
+  } catch (err) {
+    reportError(db, "summary", err, { studentId: input.studentId, level: "warn" });
     return fallbackSummary(visible);
   }
 }

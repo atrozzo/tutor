@@ -305,6 +305,18 @@ docker compose start tutor
 
 The restore checks the backup's database (`PRAGMA integrity_check`) before touching anything. It first saves your current data as a folder `before-restore-<time>` next to the backups (in the same format, never pruned), so a restore can be undone by restoring that folder. Without Docker, run `node scripts/restore.mjs <backup folder>` with the same `DATA_DIR`, while the app is stopped.
 
+## Logs and errors
+
+- **JSON logs:** the app writes one JSON object per line to stdout and stderr (`src/lib/log.ts`): `time`, `level`, `msg`, `requestId` and fields such as `source`, `studentId`, `error` and `status`.
+  - `LOG_LEVEL` sets the minimum level (`debug`, `info` (the default), `warn` or `error`).
+  - Next.js's own start-up lines stay plain text.
+  - **No message content is ever logged.** Errors record their kind, a message cut to 300 characters and the HTTP status. Fields such as `content`, `prompt`, `answer` and `note` are redacted.
+- **Request ids:** pages and server actions get an `x-request-id` from the proxy, and the chat API makes its own. It's returned in the response and attached to every log line and error for that request.
+- **Recent errors →** in the parent area (`/admin/errors`) lists the last 100 errors and warnings. Each shows the time, where it happened, the kind of error, the HTTP status and the request id. The link shows how many happened in the last day.
+  - Sources include: tutor replies, the on-topic check, quiz writing and marking, topic planning, reading uploads, session notes, backups, and any unhandled server error (`onRequestError` in `src/instrumentation.ts`).
+  - The newest 1000 are kept (`error_log`, migration 0020).
+- **Log rotation:** Docker Compose keeps at most 5 log files of 10 MB (`logging` in `docker-compose.yml`). Read them with `docker compose logs -f tutor`, or `docker compose logs tutor | grep <request id>`.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):
@@ -320,6 +332,7 @@ All settings are environment variables (see `.env.example`):
 | `BACKUP_HOST_DIR` | (volume `tutor-backups`) | Docker Compose: a folder on the computer to hold `/backups` |
 | `BACKUP_KEEP` | `14` | How many backups to keep |
 | `BACKUP_HOUR` | `3` | Hour (Irish time) after which the nightly backup runs |
+| `LOG_LEVEL` | `info` | Minimum log level: `debug`, `info`, `warn` or `error` |
 | `BACKUP_ENABLED` | `true` | Set `false` to turn the schedule off (Back up now still works) |
 | `MODEL_PRICES_JSON` | (built-in) | Override model prices (USD per million tokens) |
 | `PASS_MARK` | `70` | Quiz pass mark (%) |

@@ -59,6 +59,7 @@ export function splitBlocks(text: string): string[] {
 export type MaterialDoc = { id: number; name: string; text: string };
 
 export class MaterialTooLargeError extends Error {
+  override name = "MaterialTooLargeError";
   constructor(chars: number) {
     super(
       `The material for this subject is too long for one breakdown (${Math.round(chars / 1000)}k characters, ` +
