@@ -288,3 +288,55 @@ test("choose a voice from the device and a speed from 0.75x to 1.5x", async ({ p
   await page.getByLabel("Speed").selectOption("1");
   await expect.poll(async () => (await page.reload(), await page.getByText("Voice settings").click(), await page.getByLabel("Speed").inputValue())).toBe("1");
 });
+
+// ---------------------------------------------------------------- S31 hands-free
+
+const status = (page: Page) => page.locator("[data-hands-free]");
+
+test("hands-free: listens, sends when the student stops, the tutor speaks, then it listens again", async ({ page }) => {
+  await openTopic(page, { turns: [["what is", "what is a myth"]] });
+  await expect(page.getByRole("group", { name: "Read aloud" }).first()).toBeVisible();
+  const before = await conversation(page).locator('[data-role="user"]').count();
+  await page.getByRole("button", { name: /Hands-free off/ }).click();
+  await expect(page.getByRole("button", { name: /Hands-free on/ })).toHaveAttribute("aria-pressed", "true");
+  // The normal mic is replaced while hands-free is on.
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toHaveCount(0);
+
+  await expect(conversation(page).locator('[data-role="user"]')).toHaveCount(before + 1, { timeout: 10_000 });
+  await expect(conversation(page).locator('[data-role="user"]').last()).toHaveText("What is a myth");
+  await expect(status(page)).toHaveAttribute("data-hands-free", "speaking", { timeout: 15_000 });
+  await expect(status(page)).toContainText("The tutor is speaking");
+  await expect.poll(() => spoken(page)).toContain('You asked: "What is a myth".');
+  // After the tutor finishes it listens again; with nothing said three times, it pauses itself.
+  await expect(status(page)).toHaveAttribute("data-hands-free", "paused", { timeout: 20_000 });
+  await expect(status(page)).toContainText("didn't hear anything");
+  expect(await page.evaluate(() => (window as unknown as { __recognitionStarts: number }).__recognitionStarts)).toBeGreaterThanOrEqual(4);
+
+  // One tap carries on; one tap pauses; and it can be switched off.
+  await page.getByRole("button", { name: "▶ Carry on" }).click();
+  await expect(status(page)).toHaveAttribute("data-hands-free", /listening|paused/);
+  await page.getByRole("button", { name: /Hands-free on/ }).click();
+  await expect(status(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toBeVisible();
+});
+
+test("hands-free: talking over the tutor interrupts it; its own voice through the mic doesn't", async ({ page }) => {
+  // Turn 1: a question. Turn 2 (while the tutor speaks): the tutor's own words echoing back.
+  // Turn 3 (still speaking): the student interrupts.
+  await openTopic(page, { turns: [["tell me about myths"], ["here is a key idea"], ["wait", "wait I have a question"]] });
+  await expect(page.getByRole("group", { name: "Read aloud" }).first()).toBeVisible();
+  await page.getByRole("button", { name: /Hands-free off/ }).click();
+  await expect(conversation(page).locator('[data-role="user"]').last()).toHaveText("Tell me about myths", { timeout: 10_000 });
+  await expect(status(page)).toHaveAttribute("data-hands-free", "speaking", { timeout: 15_000 });
+
+  const cancels = () => page.evaluate(() => (window as unknown as { __cancels: number }).__cancels);
+  const startCancels = await cancels();
+  // The echo is ignored; the interruption stops the tutor and is sent.
+  await expect(conversation(page).locator('[data-role="user"]').last()).toHaveText("Wait I have a question", { timeout: 15_000 });
+  expect(await cancels()).toBeGreaterThan(startCancels);
+  await expect(conversation(page).locator('[data-role="user"]').filter({ hasText: "Here is a key idea" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "⏸ Pause" }).click();
+  await expect(status(page)).toHaveAttribute("data-hands-free", "paused");
+  await page.getByRole("button", { name: /Hands-free on/ }).click();
+});

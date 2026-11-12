@@ -12,6 +12,8 @@ export interface SpeechProvider {
     onText: (heard: string) => void;
     onEnd: (finalText: string) => void;
     onError: (kind: SpeechErrorKind) => void;
+    /** One utterance only: the browser stops by itself when the speaker pauses (hands-free, S31). Default: keep listening. */
+    singleUtterance?: boolean;
   }): { stop: () => void; abort: () => void };
 }
 
@@ -42,12 +44,12 @@ export const webSpeechProvider: SpeechProvider = {
     if (!window.isSecureContext) return "insecure";
     return "available";
   },
-  start({ onText, onEnd, onError }) {
+  start({ onText, onEnd, onError, singleUtterance }) {
     const Ctor = recognitionClass();
     if (!Ctor) throw new Error("Speech recognition isn't available.");
     const rec = new Ctor();
     rec.lang = "en-IE";
-    rec.continuous = true;
+    rec.continuous = !singleUtterance;
     rec.interimResults = true;
     let finalText = "";
     let failed = false;
@@ -62,8 +64,15 @@ export const webSpeechProvider: SpeechProvider = {
       failed = true;
       onError(errorKind(e.error));
     };
+    let heard = "";
+    const original = rec.onresult;
+    rec.onresult = (e) => {
+      original?.(e);
+      heard = Array.from(e.results, (r) => r[0]?.transcript ?? "").join(" ");
+    };
     rec.onend = () => {
-      if (!failed) onEnd(finalText);
+      // Some browsers end a single utterance without marking the last words final.
+      if (!failed) onEnd(finalText || (singleUtterance ? heard.trim() : ""));
     };
     rec.start();
     return { stop: () => rec.stop(), abort: () => rec.abort() };

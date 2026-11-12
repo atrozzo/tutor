@@ -6,7 +6,9 @@ import { startQuizAction } from "@/app/actions/quiz";
 import { MicButton, useDictation, useSpeechAvailability, VoiceHint } from "@/components/Dictation";
 import { Markdown } from "@/components/Markdown";
 import { speakMessage, stopSpeaking, useCanSpeak, useSpeakingId } from "@/components/readAloud";
+import { useHandsFree } from "@/components/useHandsFree";
 import { useVoiceSettings, VoiceSettingsPanel } from "@/components/voiceSettings";
+import type { HandsFreeState } from "@/lib/speech/handsFree";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
@@ -93,17 +95,22 @@ export function Chat({
             // Read the reply aloud when that's switched on (S21).
             const v = voiceRef.current;
             if (v.mode === "voice") speakMessage(event.message.id, event.message.content, { voiceURI: v.voiceURI, rate: v.rate });
+            // Hands-free (S31): listen during the reply (to allow interrupting) and after it.
+            handsFree.api.replied(event.message.content, v.mode === "voice" && canSpeakRef.current);
             setStreaming(null);
           } else if (event.type === "quiz_ready") {
             setQuizReady(true);
           } else if (event.type === "error") {
+            handsFree.api.replyFailed(event.message);
             setError(event.message);
             setStreaming(null);
           }
         }
       }
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : "Couldn't reach the tutor. Check the connection and try again.");
+      const message = err instanceof Error && err.message ? err.message : "Couldn't reach the tutor. Check the connection and try again.";
+      setError(message);
+      handsFree.api.replyFailed(message);
       // The question never reached the server: give it back so nothing is lost.
       if ("message" in body && !gotUserEcho) setDraft(body.message);
     } finally {
@@ -122,12 +129,14 @@ export function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
-  function send(raw: string) {
+  function send(raw: string): boolean {
     const text = raw.trim();
-    if (!text || busy) return;
+    if (!text || busy) return false;
     stopSpeaking(); // a new message stops the tutor talking
+    handsFree.api.sentManually();
     setDraft("");
     void talk({ message: text });
+    return true;
   }
 
   function submit(e?: FormEvent) {
@@ -168,6 +177,18 @@ export function Chat({
   useEffect(() => {
     if (!voiceMode && listening) stopListening();
   }, [voiceMode, listening, stopListening]);
+
+  // Hands-free conversation (S31), in voice mode where the mic works.
+  const handsFree = useHandsFree({ send, setDraft });
+  const canSpeakRef = useRef(canSpeak);
+  useEffect(() => {
+    canSpeakRef.current = canSpeak;
+  }, [canSpeak]);
+  const handsFreeOn = handsFree.state !== "off";
+  const handsFreeAvailable = voiceMode && micAvailability === "available";
+  useEffect(() => {
+    if (!handsFreeAvailable && handsFree.state !== "off") handsFree.api.stop();
+  }, [handsFreeAvailable, handsFree.state, handsFree.api]);
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // Enter sends, Shift+Enter adds a line; never send mid-composition (accents, IME).
@@ -243,6 +264,22 @@ export function Chat({
 
       <VoiceSettingsPanel micAvailable={micAvailability === "available"} />
 
+      {handsFreeAvailable && (
+        <HandsFreeBar
+          state={handsFree.state}
+          note={handsFree.note}
+          disabled={!hydrated}
+          onToggle={() => {
+            if (handsFreeOn) handsFree.api.stop();
+            else {
+              if (dictation.listening) dictation.stop();
+              handsFree.api.start(busy);
+            }
+          }}
+          onPause={() => handsFree.api.togglePause()}
+        />
+      )}
+
       <form onSubmit={submit} className="space-y-2">
         <label htmlFor="chat-input" className="sr-only">
           Your message
@@ -261,7 +298,7 @@ export function Chat({
             className={inputClass + " resize-y"}
             aria-describedby={dictation.listening ? "listening-note" : undefined}
           />
-          {voice === "available" && (
+          {voice === "available" && !handsFreeOn && (
             <MicButton listening={dictation.listening} onStart={startDictation} onStop={dictation.stop} disabled={!hydrated || busy} />
           )}
         </div>
@@ -326,6 +363,59 @@ function SpeakControls({ id, text }: { id: number; text: string }) {
         <button type="button" onClick={() => speakMessage(id, text, { voiceURI: settings.voiceURI, rate: settings.rate })} className="rounded-full border border-current/30 px-3 py-1 opacity-80 hover:opacity-100" aria-label="Replay this reply">
           ▶ Replay
         </button>
+      )}
+    </div>
+  );
+}
+
+const HANDS_FREE_STATUS: Record<HandsFreeState, { icon: string; text: string; className: string }> = {
+  off: { icon: "", text: "", className: "" },
+  listening: { icon: "🎙", text: "Listening… just talk", className: "border-red-600 bg-red-500/10" },
+  thinking: { icon: "⏳", text: "The tutor is thinking…", className: "border-blue-600 bg-blue-500/10" },
+  speaking: { icon: "🔊", text: "The tutor is speaking. Talk to interrupt", className: "border-green-600 bg-green-500/10" },
+  paused: { icon: "⏸", text: "Paused", className: "border-black/30 dark:border-white/30" },
+};
+
+/** Hands-free (S31): the on/off switch, a clear indicator of what's happening, and one tap to pause. */
+function HandsFreeBar({
+  state,
+  note,
+  disabled,
+  onToggle,
+  onPause,
+}: {
+  state: HandsFreeState;
+  note: string | null;
+  disabled: boolean;
+  onToggle: () => void;
+  onPause: () => void;
+}) {
+  const on = state !== "off";
+  const status = HANDS_FREE_STATUS[state];
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={disabled}
+        aria-pressed={on}
+        className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-blue-600 bg-blue-600 text-white" : "hover:bg-black/5 dark:hover:bg-white/10"}`}
+      >
+        🎧 Hands-free {on ? "on" : "off"}
+      </button>
+      {on && (
+        <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 ${status.className}`}>
+          <p role="status" aria-live="polite" className="flex items-center gap-2 text-lg font-medium" data-hands-free={state}>
+            <span aria-hidden="true" className={state === "listening" ? "animate-pulse" : ""}>
+              {status.icon}
+            </span>
+            {status.text}
+            {note && <span className="text-sm font-normal opacity-80">· {note}</span>}
+          </p>
+          <button type="button" onClick={onPause} className="rounded-lg border border-current px-4 py-2 text-base font-medium">
+            {state === "paused" ? "▶ Carry on" : "⏸ Pause"}
+          </button>
+        </div>
       )}
     </div>
   );

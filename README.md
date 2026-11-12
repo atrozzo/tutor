@@ -210,6 +210,13 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - Markdown symbols (`**`, `#`, `|`, `$`) are never read out
 - It uses the device's own voices (`speechSynthesis`), preferring Irish English, then British, then any English. **Online voices are never used**: they would send the tutor's words to another company. A device with no built-in English voice (some Linux machines, Chromebooks and Android browsers) doesn't read aloud at all, and the read-aloud controls are hidden there. Each sentence is a separate utterance, so long replies aren't cut off. Behind a small `Speaker` interface, so local Piper can replace it later (S30). It works on any page; it doesn't need HTTPS like the microphone does.
 
+## Hands-free conversation
+
+- **🎧 Hands-free** sits above the chat box in Voice mode, where the mic works. When it's on, the conversation goes round by itself: it listens, sends when the student stops talking (the browser ends each utterance on a pause), the tutor thinks and speaks, then it listens again.
+- **Interrupting:** while the tutor is speaking the mic stays on, and talking stops the tutor straight away; what's said is sent. An echo check ignores heard words that mostly match what the tutor is saying, so its own voice through the speakers doesn't interrupt it (`isEcho` in `src/lib/speech/handsFree.ts`).
+- **A big status bar** shows 🎙 Listening, ⏳ Thinking, 🔊 Speaking or ⏸ Paused, with **⏸ Pause** / **▶ Carry on** (one tap). After 3 silences in a row it pauses itself, and a blocked mic or a failed reply pauses it with the reason. Typing still works alongside.
+- It's a small state machine kept separate from the browser (`HandsFree`, unit-tested), wired to the mic and voice by `useHandsFree`.
+
 ## Voice / Text-only mode and voice settings
 
 - A **🔊 Voice / ⌨️ Text only** switch sits above the chat box and at the top of the quiz.

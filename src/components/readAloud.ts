@@ -45,6 +45,11 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
+/** Whether a message is being read aloud right now (outside React). */
+export function isSpeaking(): boolean {
+  return speakingId !== null;
+}
+
 /** The id of the message being read aloud, or null. */
 export function useSpeakingId(): number | null {
   return useSyncExternalStore(subscribe, () => speakingId, () => null);
