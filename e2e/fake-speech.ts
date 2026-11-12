@@ -4,8 +4,12 @@ import type { Page } from "@playwright/test";
  * Replaces the browser's speech recognition with a scripted one: after start(),
  * it "hears" the phrases one after another (interim results, then the last one
  * final), and ends when stop() is called. Error "not-allowed" can be scripted too.
+ *
+ * Hands-free (S31) listens one utterance at a time (continuous = false): each such
+ * start() takes the next of `turns` (phrases, then it ends by itself, as when the
+ * speaker pauses), or reports "no-speech" when there are none left.
  */
-export async function fakeSpeech(page: Page, script: { phrases?: string[]; error?: string } | "unsupported") {
+export async function fakeSpeech(page: Page, script: { phrases?: string[]; error?: string; turns?: string[][] } | "unsupported") {
   await page.addInitScript((s) => {
     const w = window as unknown as Record<string, unknown>;
     if (s === "unsupported") {
@@ -13,7 +17,9 @@ export async function fakeSpeech(page: Page, script: { phrases?: string[]; error
       delete w.webkitSpeechRecognition;
       return;
     }
-    const cfg: { phrases?: string[]; error?: string } = s;
+    const cfg: { phrases?: string[]; error?: string; turns?: string[][] } = s;
+    w.__turn = 0;
+    w.__recognitionStarts = 0;
     class FakeRecognition {
       lang = "";
       continuous = false;
@@ -25,6 +31,25 @@ export async function fakeSpeech(page: Page, script: { phrases?: string[]; error
       private ended = false;
       start() {
         w.__speechLang = this.lang;
+        w.__recognitionStarts = (w.__recognitionStarts as number) + 1;
+        if (!this.continuous && cfg.turns) {
+          const turn = cfg.turns[w.__turn as number];
+          w.__turn = (w.__turn as number) + 1;
+          if (!turn) {
+            this.timers.push(window.setTimeout(() => (this.onerror?.({ error: "no-speech" }), this.end()), 300));
+            return;
+          }
+          turn.forEach((text, i, all) => {
+            this.timers.push(
+              window.setTimeout(() => {
+                const result = Object.assign([{ transcript: text }], { isFinal: i === all.length - 1 });
+                this.onresult?.({ results: [result] });
+                if (i === all.length - 1) this.timers.push(window.setTimeout(() => this.end(), 50));
+              }, 150 * (i + 1)),
+            );
+          });
+          return;
+        }
         if (cfg.error) {
           this.timers.push(window.setTimeout(() => (this.onerror?.({ error: cfg.error! }), this.end()), 50));
           return;
