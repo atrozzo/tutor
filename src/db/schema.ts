@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import {
   CHAT_ROLES,
   DOCUMENT_KINDS,
@@ -11,6 +11,7 @@ import {
   SECRET_KINDS,
   SUBJECT_CYCLES,
   SUBJECT_LEVELS,
+  VOICE_MODES,
   TOPIC_GEN_STATUSES,
   TOPIC_STATUSES,
   USER_ROLES,
@@ -365,3 +366,20 @@ export const quizAnswers = sqliteTable("quiz_answers", {
 });
 
 export type QuizAnswer = typeof quizAnswers.$inferSelect;
+
+/** Each student's voice settings (S22), remembered across devices. No row means the defaults. */
+export const studentSettings = sqliteTable("student_settings", {
+  studentId: integer("student_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  voiceMode: text("voice_mode", { enum: VOICE_MODES }).notNull().default("voice"),
+  /** The chosen voice's URI; it only applies on devices that have that voice. */
+  voiceURI: text("voice_uri"),
+  /** Reading speed, 0.75 to 1.5. */
+  rate: real("rate").notNull().default(1),
+  /** Send a spoken message as soon as the student stops speaking. */
+  autoSend: integer("auto_send", { mode: "boolean" }).notNull().default(false),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+export type StudentSettings = typeof studentSettings.$inferSelect;

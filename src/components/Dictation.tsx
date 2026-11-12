@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type MouseEvent } from "react";
-import { useDeviceSetting } from "./deviceSettings";
 import { webSpeechProvider, type SpeechProvider } from "@/lib/speech/provider";
 import { speechErrorMessage, withSpoken } from "@/lib/speech/transcript";
 
@@ -154,9 +153,4 @@ export function VoiceHint({ availability }: { availability: "unsupported" | "ins
         : "Voice input isn't available in this browser (use Chrome, Edge or Safari). You can type instead."}
     </p>
   );
-}
-
-/** "Send when I stop speaking", remembered on this device (moves to per-student settings in S22). */
-export function useAutoSend(): [boolean, (on: boolean) => void] {
-  return useDeviceSetting("tutor.voice.autoSend");
 }

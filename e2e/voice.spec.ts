@@ -110,6 +110,7 @@ test("hold the mic while speaking and let go to stop (push-to-talk)", async ({ p
 test("optional: send automatically when the student stops speaking", async ({ page }) => {
   await openTopic(page);
   const before = await conversation(page).locator('[data-role="user"]').count();
+  await page.getByText("Voice settings").click();
   await page.getByLabel("Send when I stop speaking").check();
   await page.getByRole("button", { name: "Speak", exact: true }).click();
   await expect(page.getByLabel("Your message")).toHaveValue("What is a Greek myth");
@@ -118,9 +119,12 @@ test("optional: send automatically when the student stops speaking", async ({ pa
   await expect(conversation(page).locator('[data-role="user"]').last()).toHaveText("What is a Greek myth");
   await expect(page.getByLabel("Your message")).toHaveValue("");
   await expect(page.locator('[data-streaming="true"]')).toHaveCount(0, { timeout: 15_000 });
-  // Remembered on this device.
+  // Remembered for the student (S22).
   await page.reload();
+  await page.getByText("Voice settings").click();
   await expect(page.getByLabel("Send when I stop speaking")).toBeChecked();
+  await page.getByLabel("Send when I stop speaking").uncheck();
+  await expect.poll(async () => (await page.reload(), await page.getByText("Voice settings").click(), await page.getByLabel("Send when I stop speaking").isChecked())).toBe(false);
 });
 
 test("a blocked microphone gets a clear message; typing still works", async ({ page }) => {
@@ -147,9 +151,9 @@ const spoken = (page: Page) => page.evaluate(() => (window as unknown as { __spo
 const cancels = (page: Page) => page.evaluate(() => (window as unknown as { __cancels: number }).__cancels);
 const lastControls = (page: Page) => page.getByRole("group", { name: "Read aloud" }).last();
 
-test("with 'Read replies aloud' on, a reply is spoken with maths in words and no Markdown symbols", async ({ page }) => {
+test("in voice mode, a reply is spoken with maths in words and no Markdown symbols", async ({ page }) => {
   await openTopic(page);
-  await page.getByLabel("Read replies aloud").check();
+  await expect(page.getByRole("radio", { name: /Voice/ })).toBeChecked();
   await page.getByLabel("Your message").fill("Tell me about erosion");
   await page.getByLabel("Your message").press("Enter");
   await expect(lastControls(page).getByRole("button", { name: "Stop reading" })).toBeVisible({ timeout: 15_000 });
@@ -163,9 +167,6 @@ test("with 'Read replies aloud' on, a reply is spoken with maths in words and no
   expect(await page.evaluate(() => (window as unknown as { __spoken: Spoken }).__spoken[0].lang)).toBe("en-IE");
   // When it has finished, the message offers Replay.
   await expect(lastControls(page).getByRole("button", { name: "Replay this reply" })).toBeVisible({ timeout: 10_000 });
-  // Remembered on this device.
-  await page.reload();
-  await expect(page.getByLabel("Read replies aloud")).toBeChecked();
 });
 
 test("Stop and Replay on each message", async ({ page }) => {
@@ -186,7 +187,6 @@ test("Stop and Replay on each message", async ({ page }) => {
 
 test("speaking stops when the student starts talking or sends a message", async ({ page }) => {
   await openTopic(page);
-  await page.getByLabel("Read replies aloud").uncheck();
   await lastControls(page).getByRole("button", { name: "Replay this reply" }).click();
   await expect(lastControls(page).getByRole("button", { name: "Stop reading" })).toBeVisible();
   await page.getByRole("button", { name: "Speak", exact: true }).click();
@@ -194,18 +194,80 @@ test("speaking stops when the student starts talking or sends a message", async 
   await page.getByRole("button", { name: "Stop speaking", exact: true }).click();
   await expect(page.getByRole("button", { name: "Speak", exact: true })).toHaveAttribute("aria-pressed", "false");
 
-  await lastControls(page).getByRole("button", { name: "Replay this reply" }).click();
-  await expect(lastControls(page).getByRole("button", { name: "Stop reading" })).toBeVisible();
+  const first = page.getByRole("group", { name: "Read aloud" }).first();
+  await first.getByRole("button", { name: "Replay this reply" }).click();
+  await expect(first.getByRole("button", { name: "Stop reading" })).toBeVisible();
   const replies = await conversation(page).locator('[data-role="assistant"]').count();
   await page.getByLabel("Your message").press("Enter");
+  // Sending stopped the old message at once.
+  await expect(first.getByRole("button", { name: "Replay this reply" })).toBeVisible();
   await expect(conversation(page).locator('[data-role="assistant"]')).toHaveCount(replies + 1, { timeout: 15_000 });
   await expect(page.locator('[data-streaming="true"]')).toHaveCount(0, { timeout: 15_000 });
-  // Read aloud is off, so the new reply isn't spoken, and nothing is speaking.
-  await expect(page.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
+  // In voice mode the new reply is read aloud.
+  await expect(lastControls(page).getByRole("button", { name: "Stop reading" })).toBeVisible();
 });
 
 test("without text-to-speech, the read-aloud controls are hidden", async ({ page }) => {
   await openTopic(page, { phrases: PHRASES }, "unsupported");
   await expect(page.getByRole("group", { name: "Read aloud" })).toHaveCount(0);
-  await expect(page.getByLabel("Read replies aloud")).toHaveCount(0);
+});
+
+// ---------------------------------------------------------------- S22 voice settings
+
+const spokenLast = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __spoken: { text: string; rate: number; voice: string | null }[] }).__spoken.at(-1) ?? null);
+
+test("text-only mode hides the mic and read-aloud, and is remembered for the student", async ({ page }) => {
+  await openTopic(page);
+  await page.getByRole("radio", { name: /Text only/ }).check({ force: true });
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Read aloud" })).toHaveCount(0);
+  await expect(page.getByText("Voice settings")).toHaveCount(0);
+
+  // A reply isn't spoken.
+  const spokenBefore = await page.evaluate(() => (window as unknown as { __spoken: unknown[] }).__spoken.length);
+  await page.getByLabel("Your message").fill("Who was Hera?");
+  await page.getByLabel("Your message").press("Enter");
+  await expect(conversation(page).locator('[data-role="user"]').last()).toHaveText("Who was Hera?");
+  await expect(page.locator('[data-streaming="true"]')).toHaveCount(0, { timeout: 15_000 });
+  expect(await page.evaluate(() => (window as unknown as { __spoken: unknown[] }).__spoken.length)).toBe(spokenBefore);
+
+  // Remembered after signing in again (stored for the student, not the device).
+  await logOutViaRequest(page);
+  await openTopic(page);
+  await expect(page.getByRole("radio", { name: /Text only/ })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toHaveCount(0);
+
+  await page.getByRole("radio", { name: /Voice/ }).check({ force: true });
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toBeVisible();
+});
+
+test("choose a voice from the device and a speed from 0.75x to 1.5x", async ({ page }) => {
+  await openTopic(page);
+  await page.getByText("Voice settings").click();
+  const voice = page.getByRole("combobox", { name: "Voice", exact: true });
+  // On-device English voices only: online voices would send the text elsewhere.
+  await expect(voice.locator("option")).toHaveText([
+    "Automatic (Irish English if this device has it)",
+    "Irish voice (en-IE)",
+    "British voice (en-GB)",
+  ]);
+  await expect(page.getByLabel("Speed").locator("option")).toHaveText(["0.75x", "Normal (1x)", "1.25x", "1.5x"]);
+  await voice.selectOption("fake-gb");
+  await page.getByLabel("Speed").selectOption("1.25");
+  await page.getByRole("button", { name: "▶ Test the voice" }).click();
+  await expect.poll(() => spokenLast(page)).toMatchObject({ voice: "fake-gb", rate: 1.25 });
+
+  // Kept for the student, and used for replies.
+  await page.reload();
+  await page.getByText("Voice settings").click();
+  await expect(page.getByRole("combobox", { name: "Voice", exact: true })).toHaveValue("fake-gb");
+  await expect(page.getByLabel("Speed")).toHaveValue("1.25");
+  await lastControls(page).getByRole("button", { name: "Replay this reply" }).click();
+  await expect.poll(() => spokenLast(page)).toMatchObject({ voice: "fake-gb", rate: 1.25 });
+
+  // Back to the defaults for other tests.
+  await page.getByRole("combobox", { name: "Voice", exact: true }).selectOption("");
+  await page.getByLabel("Speed").selectOption("1");
+  await expect.poll(async () => (await page.reload(), await page.getByText("Voice settings").click(), await page.getByLabel("Speed").inputValue())).toBe("1");
 });

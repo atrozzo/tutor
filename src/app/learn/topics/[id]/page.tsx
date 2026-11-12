@@ -13,6 +13,8 @@ import { formatDate } from "@/lib/format";
 import { stripMarkers } from "@/lib/lessonMarkers";
 import { getStudentTopic, type PathStatus } from "@/lib/progress";
 import { listAttempts, quizInProgress, reviewableQuiz, scoreSummary } from "@/lib/quiz/service";
+import { VoiceSettingsProvider } from "@/components/voiceSettings";
+import { getVoiceSettings } from "@/lib/voiceSettings";
 import { Chat } from "./Chat";
 
 /** A topic's overview. The tutor conversation (S09) and the quiz (S15) plug in here. */
@@ -89,7 +91,9 @@ async function TopicOverview({
           </Link>
         </div>
       ) : (
-        <TopicChat studentId={user.id} topicId={topic.id} status={topic.status} reviewQuizId={reviewQuizId} />
+        <VoiceSettingsProvider initial={getVoiceSettings(db(), user.id)}>
+          <TopicChat studentId={user.id} topicId={topic.id} status={topic.status} reviewQuizId={reviewQuizId} />
+        </VoiceSettingsProvider>
       )}
     </div>
   );

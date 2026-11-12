@@ -63,3 +63,10 @@ export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
 /** Longest answer a student can give to one question (S16). */
 export const MAX_ANSWER_CHARS = 5000;
+
+/** How a student uses the tutor (S22): voice (mic + replies read aloud) or text only. */
+export const VOICE_MODES = ["voice", "text"] as const;
+export type VoiceMode = (typeof VOICE_MODES)[number];
+
+/** Reading speeds offered (S22). */
+export const SPEECH_RATES = [0.75, 1, 1.25, 1.5] as const;

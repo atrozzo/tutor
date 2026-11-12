@@ -27,3 +27,6 @@ data/
 .e2e-data/
 test-results/
 playwright-report/
+
+# Agent worktrees (Claude Code)
+.claude/worktrees/
