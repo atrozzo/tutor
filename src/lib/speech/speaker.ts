@@ -11,13 +11,24 @@ export interface Speaker {
   stop(): void;
 }
 
-/** The best voice for Irish English: the chosen one, else en-IE, en-GB, any English. */
-export function pickVoice(voices: Pick<SpeechSynthesisVoice, "voiceURI" | "lang">[], chosen?: string | null) {
+type VoiceInfo = Pick<SpeechSynthesisVoice, "voiceURI" | "lang"> & { localService?: boolean };
+
+/**
+ * The best voice for Irish English: the chosen one, else en-IE, en-GB, any English.
+ * Within each language, on-device voices come first: network voices (such as
+ * Chrome's "Google" voices) send the reply text to a third party.
+ */
+export function pickVoice<V extends VoiceInfo>(voices: V[], chosen?: string | null): V | undefined {
+  const lang = (v: V) => v.lang.toLowerCase().replace("_", "-");
+  const best = (match: (v: V) => boolean) => {
+    const all = voices.filter(match);
+    return all.find((v) => v.localService !== false) ?? all[0];
+  };
   return (
     voices.find((v) => chosen && v.voiceURI === chosen) ??
-    voices.find((v) => v.lang.toLowerCase().replace("_", "-") === "en-ie") ??
-    voices.find((v) => v.lang.toLowerCase().replace("_", "-") === "en-gb") ??
-    voices.find((v) => v.lang.toLowerCase().startsWith("en"))
+    best((v) => lang(v) === "en-ie") ??
+    best((v) => lang(v) === "en-gb") ??
+    best((v) => lang(v).startsWith("en"))
   );
 }
 

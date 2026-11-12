@@ -25,6 +25,7 @@ describe("maths in words", () => {
     ["\\text{speed} = \\frac{\\text{distance}}{\\text{time}}", "speed equals distance over time"],
     ["\\left( x + 1 \\right)^2", "x plus 1 squared"],
     ["1,000", "1000"],
+    ["\\sqrt[x", "the square root of x"],
   ])("%s → %s", (tex, spoken) => {
     expect(latexToSpeech(tex)).toBe(spoken);
   });

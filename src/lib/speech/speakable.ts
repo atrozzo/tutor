@@ -80,8 +80,10 @@ function structures(s: string): string {
       let root = "";
       if (s[j] === "[") {
         const end = s.indexOf("]", j);
-        root = s.slice(j + 1, end);
-        j = end + 1;
+        if (end > j) {
+          root = s.slice(j + 1, end);
+          j = end + 1;
+        }
       }
       const [body, b] = group(s, j);
       const which = root === "3" ? "cube root" : root ? `${structures(root).trim()}th root` : "square root";
@@ -116,7 +118,6 @@ function power(p: string): string {
   const spoken = speakGroup(p);
   if (spoken === "2") return "squared";
   if (spoken === "3") return "cubed";
-  if (/^-?\d+$/.test(spoken)) return `to the power of ${spoken}`;
   return `to the power of ${spoken}`;
 }
 
