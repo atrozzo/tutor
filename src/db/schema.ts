@@ -266,6 +266,8 @@ export const chatMessages = sqliteTable(
     guardReason: text("guard_reason"),
     /** How long the check took, in milliseconds (target: under 1 s on average). */
     guardMs: integer("guard_ms"),
+    /** When the parent acknowledged a flagged message (S25); well-being flags stay highlighted until then. */
+    acknowledgedAt: integer("acknowledged_at", { mode: "timestamp" }),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),

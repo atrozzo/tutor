@@ -15,3 +15,16 @@ export function formatBytes(bytes: number): string {
 export function formatDate(date: Date): string {
   return date.toLocaleDateString("en-IE", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Dublin" });
 }
+
+/** Date and time, e.g. 12 Nov 2026, 16:05 (Irish time). */
+export function formatDateTime(date: Date): string {
+  return date.toLocaleString("en-IE", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Europe/Dublin",
+  });
+}

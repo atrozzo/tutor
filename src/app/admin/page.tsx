@@ -8,6 +8,8 @@ import { listLoginProfiles } from "@/lib/auth/accounts";
 import { requireUser } from "@/lib/auth/dal";
 import { documentCounts } from "@/lib/documents";
 import { listSubjectsForParent } from "@/lib/subjects";
+import { WellbeingAlerts } from "@/components/flags";
+import { unacknowledgedWellbeing } from "@/lib/flags";
 import { AddSubjectForm } from "./AddSubjectForm";
 import { ArchiveButton } from "./ArchiveButton";
 
@@ -35,6 +37,11 @@ async function AdminHome() {
         </p>
         <LogoutButton />
       </div>
+
+      <WellbeingAlerts flags={unacknowledgedWellbeing(db())} />
+      <Link href="/admin/flags" className="inline-block underline">
+        Flagged messages →
+      </Link>
 
       {students.map((student) => {
         const all = listSubjectsForParent(db(), student.id);
