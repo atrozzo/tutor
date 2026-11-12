@@ -17,7 +17,15 @@ cp .env.example .env      # then fill in ANTHROPIC_API_KEY when AI features land
 docker compose up -d --build
 ```
 
-The app is served on http://localhost:3000 and restarts automatically (`restart: unless-stopped`).
+The app is served on http://localhost:3000, on this machine only, and restarts automatically (`restart: unless-stopped`).
+
+**Kids' devices (HTTPS, at home and away):** run it with Tailscale, so it's served at `https://tutor.<your-tailnet>.ts.net` for your own devices only:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.tailscale.yml up -d --build
+```
+
+[docs/DEPLOY.md](docs/DEPLOY.md) covers installing Tailscale, the serve config (including Windows/WSL2 without the sidecar), adding a kid's device, and checking it's private. `/check` on any device tests the HTTPS connection and the microphone.
 
 **First run:** open the app and the setup page asks you to create the accounts: you (the parent, with a password) and the two students (each with a 4–8 digit PIN or a password). Setup can only run once. After that, everyone signs in by tapping their name.
 
@@ -29,7 +37,6 @@ The app is served on http://localhost:3000 and restarts automatically (`restart:
 
 The database and uploads live on two named volumes, `tutor-db` (mounted at `/data/db`) and `tutor-uploads` (mounted at `/data/uploads`), so they survive restarts and image rebuilds. Running `docker compose down -v` **deletes** them.
 
-Remote access over HTTPS with Tailscale is covered by story S18 (`docs/DEPLOY.md`, coming soon).
 
 ## Local development
 
