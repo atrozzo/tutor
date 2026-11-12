@@ -251,7 +251,7 @@ function SubjectTable({ subject: s }: { subject: DashboardSubject }) {
   );
 }
 
-/** Study time per week: one series, so one colour and no legend; the value shows on hover/focus, and a table is there for screen readers. */
+/** Study time per week: one series, so one colour and no legend; the value shows on hover, and a table is there for screen readers. */
 function StudyChart({ weeks }: { weeks: StudyWeek[] }) {
   const max = Math.max(60, ...weeks.map((w) => w.minutes));
   const label = (week: string) =>
@@ -276,7 +276,6 @@ function StudyChart({ weeks }: { weeks: StudyWeek[] }) {
           <div
             key={w.week}
             className="group relative flex h-full flex-1 items-end justify-center"
-            tabIndex={-1}
           >
             <div
               className="w-full max-w-8 rounded-t-[4px] bg-blue-600 dark:bg-blue-400"
