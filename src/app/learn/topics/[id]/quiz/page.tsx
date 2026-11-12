@@ -9,6 +9,8 @@ import { requireUser } from "@/lib/auth/dal";
 import { getStudentTopic } from "@/lib/progress";
 import { loadEnv } from "@/lib/env";
 import { listAttempts, quizResults, studentQuiz } from "@/lib/quiz/service";
+import { VoiceSettingsProvider } from "@/components/voiceSettings";
+import { getVoiceSettings } from "@/lib/voiceSettings";
 import { QuizRunner } from "./QuizRunner";
 import { Results } from "./Results";
 
@@ -69,13 +71,15 @@ async function QuizView({
       ) : results ? (
         <Results results={results} passMark={loadEnv().PASS_MARK} topicId={topic.id} attempts={listAttempts(db(), user.id, topic.id)} />
       ) : (
-        <QuizRunner
-          key={quiz.id}
-          quizId={quiz.id}
-          questions={quiz.questions}
-          initialAnswers={quiz.answers}
-          initialIndex={initialIndex(await searchParams, quiz.questions.length)}
-        />
+        <VoiceSettingsProvider initial={getVoiceSettings(db(), user.id)}>
+          <QuizRunner
+            key={quiz.id}
+            quizId={quiz.id}
+            questions={quiz.questions}
+            initialAnswers={quiz.answers}
+            initialIndex={initialIndex(await searchParams, quiz.questions.length)}
+          />
+        </VoiceSettingsProvider>
       )}
     </div>
   );

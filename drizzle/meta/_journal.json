@@ -113,6 +113,13 @@
       "when": 1794439112262,
       "tag": "0015_quiz_review",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1794477152136,
+      "tag": "0016_student_settings",
+      "breakpoints": true
     }
   ]
 }

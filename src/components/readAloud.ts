@@ -2,7 +2,6 @@
 
 import { useSyncExternalStore } from "react";
 import { webSpeaker, type Speaker } from "@/lib/speech/speaker";
-import { useDeviceSetting } from "./deviceSettings";
 
 /**
  * Which tutor message is being read aloud (S21), shared by every message on the
@@ -60,7 +59,3 @@ export function useCanSpeak(): boolean {
   );
 }
 
-/** "Read replies aloud", remembered on this device (becomes the Voice / Text-only mode in S22). */
-export function useReadAloudSetting(): [boolean, (on: boolean) => void] {
-  return useDeviceSetting("tutor.voice.readAloud");
-}

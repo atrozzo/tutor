@@ -190,7 +190,7 @@ npm run dev               # http://localhost:3000, data stored in ./data
 ## Voice input (push-to-talk)
 
 - A **mic button** sits next to the chat box and the quiz's short-answer and worked-problem boxes. **Tap** it to start and tap again to stop, or **hold** it while speaking and let go to stop.
-- What's heard appears **live in the box**, after anything already typed, and can be edited before sending. **Send when I stop speaking** (a checkbox under the chat box, remembered on the device) sends it automatically instead.
+- What's heard appears **live in the box**, after anything already typed, and can be edited before sending. **Send when I stop speaking** (in **Voice settings**) sends it automatically instead.
 - It uses the browser's speech recognition (Web Speech API, Irish English `en-IE`) behind a small `SpeechProvider` interface (`src/lib/speech/provider.ts`). Local Whisper can replace it later (S30) without touching the UI. Claude only ever receives text.
 - **Where it works**: Chrome, Edge and Safari (Mac, iPad, iPhone), on a secure page: `http://localhost:3000` on the machine running the tutor, or HTTPS.
   - Over plain `http://<pc-name>:3000` from another device, the mic is hidden and a note says voice needs a secure connection. The draft Tailscale setup (S19) would provide HTTPS.
@@ -199,7 +199,7 @@ npm run dev               # http://localhost:3000, data stored in ./data
 
 ## Reading replies aloud
 
-- Tick **Read replies aloud** under the chat box (remembered on the device; S22 turns it into a per-student Voice / Text-only mode), and each tutor reply is spoken when it arrives. Every reply has **▶ Replay** and, while it's playing, **■ Stop**. Only one message speaks at a time.
+- In **Voice** mode, each tutor reply is spoken when it arrives. Every reply has **▶ Replay** and, while it's playing, **■ Stop**. Only one message speaks at a time.
 - Speaking **stops** when the student taps the mic, sends a message, or leaves the page.
 - **Maths and symbols are spoken naturally** (`src/lib/speech/speakable.ts`):
   - $x^2 + 3 = 7$ → "x squared plus 3 equals 7"
@@ -209,6 +209,18 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - tables are read row by row ("Term: Erosion, Meaning: …")
   - Markdown symbols (`**`, `#`, `|`, `$`) are never read out
 - It uses the browser's voices (`speechSynthesis`), preferring an Irish English voice, then British, then any English, and within each an on-device voice over a network one (network voices send the text to a third party). Each sentence is a separate utterance, so long replies aren't cut off. Behind a small `Speaker` interface, so local Piper can replace it later (S30). It works on any page; it doesn't need HTTPS like the microphone does.
+
+## Voice / Text-only mode and voice settings
+
+- A **🔊 Voice / ⌨️ Text only** switch sits above the chat box and at the top of the quiz.
+  - **Voice** (the default): the mic is offered, replies are read aloud, and quiz questions have **▶ Read the question**.
+  - **Text only**: no mic, nothing is spoken, and no read-aloud buttons.
+- **Voice settings** (Voice mode only):
+  - **Voice**: Automatic (Irish English if the device has one), or one of the device's own English voices. Online voices aren't offered, because they would send the tutor's words to another company.
+  - **Speed**: 0.75x, 1x, 1.25x or 1.5x.
+  - **Send when I stop speaking**.
+  - **▶ Test the voice**.
+- **Remembered for each student** on every device they sign in on (table `student_settings`, migration 0016). If the chosen voice isn't on another device, that device uses its automatic voice.
 
 ## Configuration
 

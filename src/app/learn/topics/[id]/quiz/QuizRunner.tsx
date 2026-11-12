@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { saveAnswerAction, submitQuizAction } from "@/app/actions/quiz";
 import { MicButton, useDictation, useSpeechAvailability, VoiceHint } from "@/components/Dictation";
+import { speakMessage, stopSpeaking, useCanSpeak, useSpeakingId } from "@/components/readAloud";
+import { useVoiceSettings, VoiceSettingsPanel } from "@/components/voiceSettings";
 import { Markdown } from "@/components/Markdown";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
@@ -47,6 +49,11 @@ export function QuizRunner({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const pending = useRef(new Map<number, { answer: { selectedOption: number } | { text: string }; timer?: ReturnType<typeof setTimeout> }>());
+
+  const micAvailability = useSpeechAvailability();
+  const { settings: voiceSettings } = useVoiceSettings();
+  const canSpeak = useCanSpeak() && voiceSettings.mode === "voice";
+  useEffect(() => () => stopSpeaking(), []);
 
   const total = questions.length;
   const reviewing = index === total;
@@ -160,6 +167,7 @@ export function QuizRunner({
 
   return (
     <div className="space-y-5">
+      <VoiceSettingsPanel micAvailable={micAvailability === "available"} />
       <div className="space-y-2">
         <p className="flex justify-between text-sm font-medium">
           <span>{reviewing ? "Review your answers" : `Question ${index + 1} of ${total}`}</span>
@@ -202,6 +210,7 @@ export function QuizRunner({
             {KIND_LABEL[question.kind]} · {question.maxMarks} {question.maxMarks === 1 ? "mark" : "marks"}
           </p>
           <Markdown text={question.prompt} />
+          {canSpeak && <ReadQuestion question={question} />}
           <AnswerInput question={question} answer={answers[question.id]} disabled={!hydrated || submitting} onChange={(a) => change(question, a)} />
           <p className="text-xs opacity-70" aria-live="polite" data-save-state={state ?? "idle"}>
             {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? "Not saved yet — it will be retried." : " "}
@@ -316,8 +325,15 @@ function TextAnswer({
   onChange: (a: { text: string }) => void;
 }) {
   const worked = question.kind === "worked_problem";
-  const voice = useSpeechAvailability();
+  const { settings } = useVoiceSettings();
+  const availability = useSpeechAvailability();
+  // Text-only mode (S22): no mic and no hint.
+  const voice = settings.mode === "voice" ? availability : null;
   const dictation = useDictation({ value: text, setValue: (t) => onChange({ text: t }) });
+  const { listening, stop: stopListening } = dictation;
+  useEffect(() => {
+    if (!voice && listening) stopListening();
+  }, [voice, listening, stopListening]);
   return (
     <div className="space-y-2">
       <label htmlFor={`answer-${question.id}`} className="block font-medium">
@@ -362,5 +378,29 @@ function TextAnswer({
         </div>
       )}
     </div>
+  );
+}
+
+/** In voice mode, the question (and its options) can be read aloud (S22). */
+function ReadQuestion({ question }: { question: StudentQuestion }) {
+  const { settings } = useVoiceSettings();
+  const speakingId = useSpeakingId();
+  const id = -1000 - question.id;
+  const text = question.options
+    ? `${question.prompt}\n\n${question.options.map((o, i) => `${String.fromCharCode(65 + i)}: ${o}`).join("\n")}`
+    : question.prompt;
+  return speakingId === id ? (
+    <button type="button" onClick={stopSpeaking} className="rounded-full border px-3 py-1 text-sm" aria-label="Stop reading">
+      ■ Stop
+    </button>
+  ) : (
+    <button
+      type="button"
+      onClick={() => speakMessage(id, text, { voiceURI: settings.voiceURI, rate: settings.rate })}
+      className="rounded-full border px-3 py-1 text-sm"
+      aria-label="Read the question aloud"
+    >
+      ▶ Read the question
+    </button>
   );
 }

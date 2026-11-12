@@ -132,6 +132,11 @@ test("one question per screen: choose, type or speak, show working with a maths 
   await expect(question(2).getByLabel("Your answer")).toHaveValue("Front top and side views");
   await question(2).getByRole("button", { name: "Stop speaking", exact: true }).click();
   await expect(question(2).getByRole("button", { name: "Speak", exact: true })).toHaveAttribute("aria-pressed", "false");
+  // Text-only mode (S22): no mic in the quiz either.
+  await page.getByRole("radio", { name: /Text only/ }).check({ force: true });
+  await expect(question(2).getByRole("button", { name: "Speak", exact: true })).toHaveCount(0);
+  await page.getByRole("radio", { name: /Voice/ }).check({ force: true });
+  await expect(question(2).getByRole("button", { name: "Speak", exact: true })).toBeVisible();
   await question(2).getByLabel("Your answer").fill("It shows the object from the front, top and side.");
   await expect(question(2).locator('[data-save-state="saved"]')).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Quiz progress" })).toHaveAttribute("aria-valuenow", "2");

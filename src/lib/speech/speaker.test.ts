@@ -23,6 +23,7 @@ describe("choosing a voice", () => {
     ];
     expect(pickVoice(gb)?.voiceURI).toBe("local-gb");
     expect(pickVoice([gb[0]])?.voiceURI).toBe("google-gb");
-    expect(pickVoice(gb, "google-gb")?.voiceURI).toBe("google-gb");
+    // A chosen voice is only used if it's on-device (S22): a stored choice never picks a network voice.
+    expect(pickVoice(gb, "google-gb")?.voiceURI).toBe("local-gb");
   });
 });

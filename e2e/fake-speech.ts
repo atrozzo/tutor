@@ -70,7 +70,7 @@ export async function fakeSynthesis(page: Page, mode: "supported" | "unsupported
       return;
     }
     type Utt = { text: string; lang: string; rate: number; voice: unknown; onend: (() => void) | null; onerror: (() => void) | null };
-    const spoken: { text: string; lang: string; rate: number }[] = [];
+    const spoken: { text: string; lang: string; rate: number; voice: string | null }[] = [];
     const queue: Utt[] = [];
     let timer = 0;
     let current: Utt | null = null;
@@ -80,7 +80,7 @@ export async function fakeSynthesis(page: Page, mode: "supported" | "unsupported
       current = queue.shift() ?? null;
       synth.speaking = !!current;
       if (!current) return;
-      spoken.push({ text: current.text, lang: current.lang, rate: current.rate });
+      spoken.push({ text: current.text, lang: current.lang, rate: current.rate, voice: (current.voice as { voiceURI?: string } | null)?.voiceURI ?? null });
       const u = current;
       timer = window.setTimeout(() => {
         u.onend?.();
@@ -89,7 +89,11 @@ export async function fakeSynthesis(page: Page, mode: "supported" | "unsupported
     };
     const synth = {
       speaking: false,
-      getVoices: () => [{ voiceURI: "fake-ie", name: "Irish voice", lang: "en-IE" }],
+      getVoices: () => [
+        { voiceURI: "fake-ie", name: "Irish voice", lang: "en-IE", localService: true },
+        { voiceURI: "fake-gb", name: "British voice", lang: "en-GB", localService: true },
+        { voiceURI: "fake-online", name: "Online voice", lang: "en-US", localService: false },
+      ],
       speak(u: Utt) {
         queue.push(u);
         if (!current) next();

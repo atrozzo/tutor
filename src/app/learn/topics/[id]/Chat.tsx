@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { ChatEvent } from "@/app/api/topics/[id]/chat/route";
 import { startQuizAction } from "@/app/actions/quiz";
-import { MicButton, useAutoSend, useDictation, useSpeechAvailability, VoiceHint } from "@/components/Dictation";
+import { MicButton, useDictation, useSpeechAvailability, VoiceHint } from "@/components/Dictation";
 import { Markdown } from "@/components/Markdown";
-import { speakMessage, stopSpeaking, useCanSpeak, useReadAloudSetting, useSpeakingId } from "@/components/readAloud";
+import { speakMessage, stopSpeaking, useCanSpeak, useSpeakingId } from "@/components/readAloud";
+import { useVoiceSettings, VoiceSettingsPanel } from "@/components/voiceSettings";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
@@ -90,7 +91,8 @@ export function Chat({
             setUnanswered(false);
             setMessages((m) => [...m, event.message]);
             // Read the reply aloud when that's switched on (S21).
-            if (readAloudRef.current) speakMessage(event.message.id, event.message.content);
+            const v = voiceRef.current;
+            if (v.mode === "voice") speakMessage(event.message.id, event.message.content, { voiceURI: v.voiceURI, rate: v.rate });
             setStreaming(null);
           } else if (event.type === "quiz_ready") {
             setQuizReady(true);
@@ -134,13 +136,15 @@ export function Chat({
     send(draft);
   }
 
-  // Reading replies aloud (S21): on/off remembered on this device; stops when the student talks or leaves.
-  const canSpeak = useCanSpeak();
-  const [readAloud, setReadAloud] = useReadAloudSetting();
-  const readAloudRef = useRef(readAloud);
+  // Voice mode (S22): replies are read aloud and the mic is offered; text-only mode has neither.
+  // Remembered for the student on every device. Speaking stops when the student talks or leaves.
+  const { settings: voiceSettings } = useVoiceSettings();
+  const voiceMode = voiceSettings.mode === "voice";
+  const canSpeak = useCanSpeak() && voiceMode;
+  const voiceRef = useRef(voiceSettings);
   useEffect(() => {
-    readAloudRef.current = readAloud;
-  }, [readAloud]);
+    voiceRef.current = voiceSettings;
+  }, [voiceSettings]);
   useEffect(() => () => stopSpeaking(), []);
   function startDictation() {
     stopSpeaking();
@@ -148,8 +152,9 @@ export function Chat({
   }
 
   // Voice input (S20): the transcript goes into the box; optionally sent when the student stops.
-  const voice = useSpeechAvailability();
-  const [autoSend, setAutoSend] = useAutoSend();
+  const micAvailability = useSpeechAvailability();
+  const voice = voiceMode ? micAvailability : null;
+  const autoSend = voiceSettings.autoSend;
   const dictation = useDictation({
     value: draft,
     setValue: setDraft,
@@ -158,6 +163,11 @@ export function Chat({
       else inputRef.current?.focus();
     },
   });
+  // Switching to text-only stops the mic.
+  const { listening, stop: stopListening } = dictation;
+  useEffect(() => {
+    if (!voiceMode && listening) stopListening();
+  }, [voiceMode, listening, stopListening]);
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // Enter sends, Shift+Enter adds a line; never send mid-composition (accents, IME).
@@ -231,6 +241,8 @@ export function Chat({
         ))}
       </div>
 
+      <VoiceSettingsPanel micAvailable={micAvailability === "available"} />
+
       <form onSubmit={submit} className="space-y-2">
         <label htmlFor="chat-input" className="sr-only">
           Your message
@@ -264,29 +276,7 @@ export function Chat({
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {canSpeak && (
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={readAloud}
-                  onChange={(e) => {
-                    setReadAloud(e.target.checked);
-                    if (!e.target.checked) stopSpeaking();
-                  }}
-                />
-                Read replies aloud
-              </label>
-            )}
-            {voice === "available" ? (
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={autoSend} onChange={(e) => setAutoSend(e.target.checked)} />
-                Send when I stop speaking
-              </label>
-            ) : voice ? (
-              <VoiceHint availability={voice} />
-            ) : null}
-          </div>
+          {voice && voice !== "available" ? <VoiceHint availability={voice} /> : <span />}
           <button type="submit" className={buttonClass} disabled={!hydrated || busy || !draft.trim()}>
             {busy ? "Tutor is replying…" : "Send"}
           </button>
@@ -323,6 +313,7 @@ function Bubble({ id, role, text, live, canSpeak }: { id?: number; role: "user" 
 
 /** Stop / Replay on each tutor message (S21). */
 function SpeakControls({ id, text }: { id: number; text: string }) {
+  const { settings } = useVoiceSettings();
   const speakingId = useSpeakingId();
   const speaking = speakingId === id;
   return (
@@ -332,7 +323,7 @@ function SpeakControls({ id, text }: { id: number; text: string }) {
           ■ Stop
         </button>
       ) : (
-        <button type="button" onClick={() => speakMessage(id, text)} className="rounded-full border border-current/30 px-3 py-1 opacity-80 hover:opacity-100" aria-label="Replay this reply">
+        <button type="button" onClick={() => speakMessage(id, text, { voiceURI: settings.voiceURI, rate: settings.rate })} className="rounded-full border border-current/30 px-3 py-1 opacity-80 hover:opacity-100" aria-label="Replay this reply">
           ▶ Replay
         </button>
       )}
