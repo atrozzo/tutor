@@ -11,7 +11,7 @@ import { listSubjectsForParent } from "@/lib/subjects";
 import { AddSubjectForm } from "./AddSubjectForm";
 import { ArchiveButton } from "./ArchiveButton";
 
-/** Parent home: each student's subjects. Uploads and the dashboard arrive in later stories. */
+/** Parent home: each student's subjects, with a link to their progress dashboard (S23). */
 export default function AdminPage() {
   return (
     <PageFrame title="Parent area">
@@ -42,9 +42,14 @@ async function AdminHome() {
         const archived = all.filter((s) => s.archivedAt);
         return (
           <section key={student.id} aria-labelledby={`student-${student.id}`} className="space-y-3">
-            <h2 id={`student-${student.id}`} className="text-xl font-semibold">
-              {student.displayName}
-            </h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id={`student-${student.id}`} className="text-xl font-semibold">
+                {student.displayName}
+              </h2>
+              <Link href={`/admin/progress/${student.id}`} className="text-sm underline" aria-label={`${student.displayName}'s progress`}>
+                Progress →
+              </Link>
+            </div>
 
             {active.length === 0 ? (
               <p className="opacity-70">No subjects yet.</p>

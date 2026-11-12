@@ -222,6 +222,18 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - **▶ Test the voice**.
 - **Remembered for each student** on every device they sign in on (table `student_settings`, migration 0016). If the chosen voice isn't on another device, that device uses its automatic voice.
 
+## Parent progress dashboard
+
+- **Progress →** next to each child in the parent area opens `/admin/progress/<child>`. Buttons at the top switch between children.
+- **At the top**, on one screen:
+  - study time this week, and topics passed out of the total (with the pass mark)
+  - a bar chart of **study time per week** for the last 8 weeks, with a hidden table for screen readers
+  - a **⚠ Needs help** box listing topics still below the pass mark after 2 or more quiz attempts
+- **Per subject**: a row with topics passed, a needs-help count and the last activity. It expands to a table of every published topic with status, best and latest score, attempts and last activity. Needs-help rows are highlighted.
+- **Study time** is worked out from activity (`src/lib/dashboard.ts`): messages and quiz answers.
+  - The time between two actions counts unless it's a break of more than 5 minutes; the last action before a break counts as 1 minute.
+  - Weeks run Monday to Sunday, Irish time.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

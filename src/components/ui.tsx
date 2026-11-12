@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
 /** Centered page frame used by the auth and home screens. */
-export function PageFrame({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+export function PageFrame({ title, subtitle, children, wide }: { title: string; subtitle?: string; children: ReactNode; wide?: boolean }) {
   return (
     <main className="flex flex-1 justify-center px-4 py-10">
-      <div className="w-full max-w-xl space-y-6">
+      <div className={`w-full ${wide ? "max-w-4xl" : "max-w-xl"} space-y-6`}>
         <header className="space-y-1">
           <h1 className="text-3xl font-semibold">{title}</h1>
           {subtitle && <p className="opacity-75">{subtitle}</p>}
