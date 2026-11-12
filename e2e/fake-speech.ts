@@ -55,3 +55,65 @@ export async function fakeSpeech(page: Page, script: { phrases?: string[]; error
     w.webkitSpeechRecognition = FakeRecognition;
   }, script);
 }
+
+/**
+ * Replaces text-to-speech with a recorder: every utterance's text is kept in
+ * window.__spoken, each "plays" for 250 ms, and cancel() is counted in
+ * window.__cancels. "unsupported" removes speech synthesis entirely.
+ */
+export async function fakeSynthesis(page: Page, mode: "supported" | "unsupported" = "supported") {
+  await page.addInitScript((m) => {
+    const w = window as unknown as Record<string, unknown>;
+    if (m === "unsupported") {
+      delete w.speechSynthesis;
+      delete w.SpeechSynthesisUtterance;
+      return;
+    }
+    type Utt = { text: string; lang: string; rate: number; voice: unknown; onend: (() => void) | null; onerror: (() => void) | null };
+    const spoken: { text: string; lang: string; rate: number }[] = [];
+    const queue: Utt[] = [];
+    let timer = 0;
+    let current: Utt | null = null;
+    w.__spoken = spoken;
+    w.__cancels = 0;
+    const next = () => {
+      current = queue.shift() ?? null;
+      synth.speaking = !!current;
+      if (!current) return;
+      spoken.push({ text: current.text, lang: current.lang, rate: current.rate });
+      const u = current;
+      timer = window.setTimeout(() => {
+        u.onend?.();
+        next();
+      }, 250);
+    };
+    const synth = {
+      speaking: false,
+      getVoices: () => [{ voiceURI: "fake-ie", name: "Irish voice", lang: "en-IE" }],
+      speak(u: Utt) {
+        queue.push(u);
+        if (!current) next();
+      },
+      cancel() {
+        w.__cancels = (w.__cancels as number) + 1;
+        clearTimeout(timer);
+        const dropped = [current, ...queue.splice(0)].filter(Boolean) as Utt[];
+        current = null;
+        synth.speaking = false;
+        dropped.forEach((u) => u.onerror?.());
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    class FakeUtterance {
+      lang = "";
+      rate = 1;
+      voice: unknown = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public text: string) {}
+    }
+    Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
+    w.SpeechSynthesisUtterance = FakeUtterance;
+  }, mode);
+}

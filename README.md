@@ -197,6 +197,19 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - Browsers without speech recognition (e.g. Firefox) also hide the mic and show a hint.
   - Typing always works.
 
+## Reading replies aloud
+
+- Tick **Read replies aloud** under the chat box (remembered on the device; S22 turns it into a per-student Voice / Text-only mode), and each tutor reply is spoken when it arrives. Every reply has **▶ Replay** and, while it's playing, **■ Stop**. Only one message speaks at a time.
+- Speaking **stops** when the student taps the mic, sends a message, or leaves the page.
+- **Maths and symbols are spoken naturally** (`src/lib/speech/speakable.ts`):
+  - $x^2 + 3 = 7$ → "x squared plus 3 equals 7"
+  - $\frac{1}{2}mv^2$ → "a half m v squared"
+  - $\sqrt{16}$ → "the square root of 16"
+  - 90° → "90 degrees"
+  - tables are read row by row ("Term: Erosion, Meaning: …")
+  - Markdown symbols (`**`, `#`, `|`, `$`) are never read out
+- It uses the browser's voices (`speechSynthesis`), preferring an Irish English voice, then British, then any English, and within each an on-device voice over a network one (network voices send the text to a third party). Each sentence is a separate utterance, so long replies aren't cut off. Behind a small `Speaker` interface, so local Piper can replace it later (S30). It works on any page; it doesn't need HTTPS like the microphone does.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

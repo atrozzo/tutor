@@ -5,6 +5,7 @@ import type { ChatEvent } from "@/app/api/topics/[id]/chat/route";
 import { startQuizAction } from "@/app/actions/quiz";
 import { MicButton, useAutoSend, useDictation, useSpeechAvailability, VoiceHint } from "@/components/Dictation";
 import { Markdown } from "@/components/Markdown";
+import { speakMessage, stopSpeaking, useCanSpeak, useReadAloudSetting, useSpeakingId } from "@/components/readAloud";
 import { buttonClass, inputClass } from "@/components/ui";
 import { useHydrated } from "@/components/useHydrated";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
@@ -88,6 +89,8 @@ export function Chat({
           } else if (event.type === "done") {
             setUnanswered(false);
             setMessages((m) => [...m, event.message]);
+            // Read the reply aloud when that's switched on (S21).
+            if (readAloudRef.current) speakMessage(event.message.id, event.message.content);
             setStreaming(null);
           } else if (event.type === "quiz_ready") {
             setQuizReady(true);
@@ -120,6 +123,7 @@ export function Chat({
   function send(raw: string) {
     const text = raw.trim();
     if (!text || busy) return;
+    stopSpeaking(); // a new message stops the tutor talking
     setDraft("");
     void talk({ message: text });
   }
@@ -128,6 +132,19 @@ export function Chat({
     e?.preventDefault();
     if (dictation.listening) dictation.stop();
     send(draft);
+  }
+
+  // Reading replies aloud (S21): on/off remembered on this device; stops when the student talks or leaves.
+  const canSpeak = useCanSpeak();
+  const [readAloud, setReadAloud] = useReadAloudSetting();
+  const readAloudRef = useRef(readAloud);
+  useEffect(() => {
+    readAloudRef.current = readAloud;
+  }, [readAloud]);
+  useEffect(() => () => stopSpeaking(), []);
+  function startDictation() {
+    stopSpeaking();
+    dictation.start();
   }
 
   // Voice input (S20): the transcript goes into the box; optionally sent when the student stops.
@@ -154,7 +171,7 @@ export function Chat({
     <section aria-label="Chat with your tutor" className="space-y-4">
       <div className="space-y-3" role="log" aria-label="Conversation" aria-busy={busy}>
         {messages.map((m) => (
-          <Bubble key={m.id} role={m.role} text={m.content} />
+          <Bubble key={m.id} id={m.id} role={m.role} text={m.content} canSpeak={canSpeak} />
         ))}
         {streaming !== null && <Bubble role="assistant" text={streaming} live />}
         {error && (
@@ -233,7 +250,7 @@ export function Chat({
             aria-describedby={dictation.listening ? "listening-note" : undefined}
           />
           {voice === "available" && (
-            <MicButton listening={dictation.listening} onStart={dictation.start} onStop={dictation.stop} disabled={!hydrated || busy} />
+            <MicButton listening={dictation.listening} onStart={startDictation} onStop={dictation.stop} disabled={!hydrated || busy} />
           )}
         </div>
         {dictation.listening && (
@@ -247,16 +264,29 @@ export function Chat({
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {voice === "available" ? (
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={autoSend} onChange={(e) => setAutoSend(e.target.checked)} />
-              Send when I stop speaking
-            </label>
-          ) : voice ? (
-            <VoiceHint availability={voice} />
-          ) : (
-            <span />
-          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {canSpeak && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={readAloud}
+                  onChange={(e) => {
+                    setReadAloud(e.target.checked);
+                    if (!e.target.checked) stopSpeaking();
+                  }}
+                />
+                Read replies aloud
+              </label>
+            )}
+            {voice === "available" ? (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={autoSend} onChange={(e) => setAutoSend(e.target.checked)} />
+                Send when I stop speaking
+              </label>
+            ) : voice ? (
+              <VoiceHint availability={voice} />
+            ) : null}
+          </div>
           <button type="submit" className={buttonClass} disabled={!hydrated || busy || !draft.trim()}>
             {busy ? "Tutor is replying…" : "Send"}
           </button>
@@ -266,7 +296,7 @@ export function Chat({
   );
 }
 
-function Bubble({ role, text, live }: { role: "user" | "assistant"; text: string; live?: boolean }) {
+function Bubble({ id, role, text, live, canSpeak }: { id?: number; role: "user" | "assistant"; text: string; live?: boolean; canSpeak?: boolean }) {
   if (role === "user") {
     return (
       <div className="flex justify-end">
@@ -277,9 +307,35 @@ function Bubble({ role, text, live }: { role: "user" | "assistant"; text: string
     );
   }
   const shown = stripMarkers(text, live);
-  return (
+  const bubble = (
     <div className="max-w-full rounded-2xl rounded-bl-sm bg-black/5 dark:bg-white/10 px-4 py-3" data-role="assistant" data-streaming={live ? "true" : undefined}>
       {shown ? <Markdown text={shown} /> : <span className="opacity-60">…</span>}
+    </div>
+  );
+  if (live || !canSpeak || id === undefined || !shown) return bubble;
+  return (
+    <div>
+      {bubble}
+      <SpeakControls id={id} text={text} />
+    </div>
+  );
+}
+
+/** Stop / Replay on each tutor message (S21). */
+function SpeakControls({ id, text }: { id: number; text: string }) {
+  const speakingId = useSpeakingId();
+  const speaking = speakingId === id;
+  return (
+    <div className="mt-1 flex gap-2 pl-2 text-sm" role="group" aria-label="Read aloud">
+      {speaking ? (
+        <button type="button" onClick={stopSpeaking} className="rounded-full border border-current/30 px-3 py-1 opacity-80 hover:opacity-100" aria-label="Stop reading">
+          ■ Stop
+        </button>
+      ) : (
+        <button type="button" onClick={() => speakMessage(id, text)} className="rounded-full border border-current/30 px-3 py-1 opacity-80 hover:opacity-100" aria-label="Replay this reply">
+          ▶ Replay
+        </button>
+      )}
     </div>
   );
 }
