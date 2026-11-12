@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { UsageLike } from "./usage";
 
 /**
@@ -19,13 +20,25 @@ function mostExpensive(prices: Record<string, ModelPrice>): ModelPrice {
   return Object.values(prices).reduce((a, b) => (b.output > a.output ? b : a));
 }
 
+const Price = z.number().finite().nonnegative();
+const PriceEntry = z.object({ input: Price, output: Price, cacheRead: Price, cacheWrite: Price });
+
+/** The default prices with MODEL_PRICES_JSON on top; entries that aren't four valid prices are ignored. */
 export function priceTable(json: string | undefined = process.env.MODEL_PRICES_JSON): Record<string, ModelPrice> {
   if (!json) return DEFAULT_PRICES;
+  let parsed: unknown;
   try {
-    return { ...DEFAULT_PRICES, ...(JSON.parse(json) as Record<string, ModelPrice>) };
+    parsed = JSON.parse(json);
   } catch {
     return DEFAULT_PRICES;
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return DEFAULT_PRICES;
+  const overrides: Record<string, ModelPrice> = {};
+  for (const [model, entry] of Object.entries(parsed)) {
+    const price = PriceEntry.safeParse(entry);
+    if (price.success) overrides[model] = price.data;
+  }
+  return { ...DEFAULT_PRICES, ...overrides };
 }
 
 /** The price for a model id; dated ids ("claude-sonnet-5-5-20261001") match their base id. */

@@ -31,6 +31,10 @@ describe("prices", () => {
     expect(custom["claude-haiku-5-5"].input).toBe(1);
     expect(custom["claude-sonnet-5-5"]).toEqual(DEFAULT_PRICES["claude-sonnet-5-5"]);
     expect(priceTable("{oops")).toEqual(DEFAULT_PRICES);
+    // An entry with missing or bad prices would cost calls as NaN: it is ignored.
+    const partial = priceTable('{"claude-haiku-5-5":{"input":1},"claude-opus-5-5":{"input":-1,"output":2,"cacheRead":0,"cacheWrite":1},"x":1}');
+    expect(partial).toEqual(DEFAULT_PRICES);
+    expect(priceTable("[1,2]")).toEqual(DEFAULT_PRICES);
   });
 });
 
