@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type MouseEvent } from "react";
+import { useDeviceSetting } from "./deviceSettings";
 import { webSpeechProvider, type SpeechProvider } from "@/lib/speech/provider";
 import { speechErrorMessage, withSpoken } from "@/lib/speech/transcript";
 
@@ -155,32 +156,7 @@ export function VoiceHint({ availability }: { availability: "unsupported" | "ins
   );
 }
 
-const AUTO_SEND_KEY = "tutor.voice.autoSend";
-const autoSendListeners = new Set<() => void>();
-
 /** "Send when I stop speaking", remembered on this device (moves to per-student settings in S22). */
 export function useAutoSend(): [boolean, (on: boolean) => void] {
-  const value = useSyncExternalStore(
-    (cb) => {
-      autoSendListeners.add(cb);
-      return () => autoSendListeners.delete(cb);
-    },
-    () => {
-      try {
-        return localStorage.getItem(AUTO_SEND_KEY) === "true";
-      } catch {
-        return false;
-      }
-    },
-    () => false,
-  );
-  const set = useCallback((on: boolean) => {
-    try {
-      localStorage.setItem(AUTO_SEND_KEY, String(on));
-    } catch {
-      // Private mode: the setting just isn't remembered.
-    }
-    autoSendListeners.forEach((cb) => cb());
-  }, []);
-  return [value, set];
+  return useDeviceSetting("tutor.voice.autoSend");
 }

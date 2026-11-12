@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fakeSpeech } from "./fake-speech";
+import { fakeSpeech, fakeSynthesis } from "./fake-speech";
 import { chooseFiles, ensureAccounts, logOutViaRequest, LUCA, PARENT, signIn } from "./helpers";
 
-// S20 push-to-talk, with a scripted stand-in for the browser's speech recognition.
+// S20 push-to-talk and S21 read-aloud, with scripted stand-ins for the browser's
+// speech recognition and text-to-speech.
 test.describe.configure({ mode: "serial" });
 
 const SUBJECT = "Classics";
@@ -12,8 +13,13 @@ let topicUrl = "";
 function conversation(page: Page) {
   return page.getByRole("log", { name: "Conversation" });
 }
-async function openTopic(page: Page, script: Parameters<typeof fakeSpeech>[1] = { phrases: PHRASES }) {
+async function openTopic(
+  page: Page,
+  script: Parameters<typeof fakeSpeech>[1] = { phrases: PHRASES },
+  synthesis: Parameters<typeof fakeSynthesis>[1] = "supported",
+) {
   await fakeSpeech(page, script);
+  await fakeSynthesis(page, synthesis);
   await signIn(page, LUCA.name, LUCA.pin);
   await expect(page).toHaveURL(/\/learn$/);
   await page.goto(topicUrl);
@@ -132,4 +138,74 @@ test("browsers without speech recognition hide the mic and show a hint; text sti
   await page.getByLabel("Your message").press("Enter");
   await expect(conversation(page).locator('[data-role="user"]').last()).toHaveText("Who was Zeus?");
   await expect(page.locator('[data-streaming="true"]')).toHaveCount(0, { timeout: 15_000 });
+});
+
+// ---------------------------------------------------------------- S21 read aloud
+
+type Spoken = { text: string; lang: string; rate: number }[];
+const spoken = (page: Page) => page.evaluate(() => (window as unknown as { __spoken: Spoken }).__spoken.map((u) => u.text).join(" "));
+const cancels = (page: Page) => page.evaluate(() => (window as unknown as { __cancels: number }).__cancels);
+const lastControls = (page: Page) => page.getByRole("group", { name: "Read aloud" }).last();
+
+test("with 'Read replies aloud' on, a reply is spoken with maths in words and no Markdown symbols", async ({ page }) => {
+  await openTopic(page);
+  await page.getByLabel("Read replies aloud").check();
+  await page.getByLabel("Your message").fill("Tell me about erosion");
+  await page.getByLabel("Your message").press("Enter");
+  await expect(lastControls(page).getByRole("button", { name: "Stop reading" })).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => spoken(page)).toContain("What would you like to look at next?");
+  const text = await spoken(page);
+  expect(text).toContain('You asked: "Tell me about erosion".');
+  expect(text).toContain("Term: Erosion, Meaning: Wearing away of land.");
+  expect(text).toContain("a squared plus b squared equals c squared");
+  expect(text).toContain("E k equals a half m v squared");
+  expect(text).not.toMatch(/[*#$|\\]/);
+  expect(await page.evaluate(() => (window as unknown as { __spoken: Spoken }).__spoken[0].lang)).toBe("en-IE");
+  // When it has finished, the message offers Replay.
+  await expect(lastControls(page).getByRole("button", { name: "Replay this reply" })).toBeVisible({ timeout: 10_000 });
+  // Remembered on this device.
+  await page.reload();
+  await expect(page.getByLabel("Read replies aloud")).toBeChecked();
+});
+
+test("Stop and Replay on each message", async ({ page }) => {
+  await openTopic(page);
+  const first = page.getByRole("group", { name: "Read aloud" }).first();
+  await first.getByRole("button", { name: "Replay this reply" }).click();
+  await expect(first.getByRole("button", { name: "Stop reading" })).toBeVisible();
+  const before = await cancels(page);
+  await first.getByRole("button", { name: "Stop reading" }).click();
+  await expect(first.getByRole("button", { name: "Replay this reply" })).toBeVisible();
+  expect(await cancels(page)).toBeGreaterThan(before);
+  // Only one message speaks at a time.
+  await first.getByRole("button", { name: "Replay this reply" }).click();
+  await lastControls(page).getByRole("button", { name: "Replay this reply" }).click();
+  await expect(first.getByRole("button", { name: "Replay this reply" })).toBeVisible();
+  await expect(lastControls(page).getByRole("button", { name: "Stop reading" })).toBeVisible();
+});
+
+test("speaking stops when the student starts talking or sends a message", async ({ page }) => {
+  await openTopic(page);
+  await page.getByLabel("Read replies aloud").uncheck();
+  await lastControls(page).getByRole("button", { name: "Replay this reply" }).click();
+  await expect(lastControls(page).getByRole("button", { name: "Stop reading" })).toBeVisible();
+  await page.getByRole("button", { name: "Speak", exact: true }).click();
+  await expect(lastControls(page).getByRole("button", { name: "Replay this reply" })).toBeVisible();
+  await page.getByRole("button", { name: "Stop speaking", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toHaveAttribute("aria-pressed", "false");
+
+  await lastControls(page).getByRole("button", { name: "Replay this reply" }).click();
+  await expect(lastControls(page).getByRole("button", { name: "Stop reading" })).toBeVisible();
+  const replies = await conversation(page).locator('[data-role="assistant"]').count();
+  await page.getByLabel("Your message").press("Enter");
+  await expect(conversation(page).locator('[data-role="assistant"]')).toHaveCount(replies + 1, { timeout: 15_000 });
+  await expect(page.locator('[data-streaming="true"]')).toHaveCount(0, { timeout: 15_000 });
+  // Read aloud is off, so the new reply isn't spoken, and nothing is speaking.
+  await expect(page.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
+});
+
+test("without text-to-speech, the read-aloud controls are hidden", async ({ page }) => {
+  await openTopic(page, { phrases: PHRASES }, "unsupported");
+  await expect(page.getByRole("group", { name: "Read aloud" })).toHaveCount(0);
+  await expect(page.getByLabel("Read replies aloud")).toHaveCount(0);
 });
