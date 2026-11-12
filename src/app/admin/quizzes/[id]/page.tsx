@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AnswerPhoto } from "@/components/AnswerPhoto";
 import { Markdown } from "@/components/Markdown";
 import { Loading, PageFrame } from "@/components/ui";
 import type { QuestionKind } from "@/db/enums";
@@ -118,6 +119,7 @@ async function Attempt({ params }: { params: Promise<{ id: string }> }) {
                 <div className="rounded-lg bg-black/5 dark:bg-white/10 px-3 py-2 text-sm">
                   <p className="text-xs font-medium opacity-70">Their answer</p>
                   {q.answer?.text ? <Markdown text={lines(q.answer.text)} /> : <p className="italic opacity-70">Not answered</p>}
+                  {q.answer?.photo && <AnswerPhoto quizId={r.id} questionId={q.id} label="Photo of their working" />}
                 </div>
               )}
               {q.options && !q.answer && <p className="text-sm italic opacity-70">Not answered</p>}

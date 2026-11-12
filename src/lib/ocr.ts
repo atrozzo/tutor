@@ -80,10 +80,12 @@ function textOf(message: Anthropic.Message): string {
     .trim();
 }
 
-async function ask(
+/** One vision request (OCR_SYSTEM unless another system prompt is given); the transcribed text. */
+export async function ask(
   deps: OcrDeps,
   content: Anthropic.ContentBlockParam[],
   onUsage: (usage: Anthropic.Usage, model: string) => void,
+  system: string = OCR_SYSTEM,
 ): Promise<string> {
   // Taking the client checks the monthly AI cap (S27) before every request, not just the first batch.
   const message = await deps
@@ -93,7 +95,7 @@ async function ask(
       model: deps.model,
       max_tokens: 16_000,
       output_config: { effort: "low" },
-      system: OCR_SYSTEM,
+      system,
       messages: [{ role: "user", content }],
     })
     .finalMessage();

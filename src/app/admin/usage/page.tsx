@@ -18,6 +18,7 @@ const FEATURE_LABEL: Record<string, string> = {
   quiz: "Quiz writing",
   grading: "Quiz marking",
   ocr: "Reading scans and photos",
+  answer_photo: "Reading photo answers",
 };
 
 /** AI spend this month per child and feature, and the monthly cap (S27). */

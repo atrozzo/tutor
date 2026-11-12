@@ -100,11 +100,13 @@ export function mockQuiz(text, firstTry) {
  */
 export function mockGrades(text) {
   const grades = [];
-  for (const m of text.matchAll(/<question number="(\d+)" marks="(\d+)"[^>]*>[\s\S]*?<student_answer>\n([\s\S]*?)\n<\/student_answer>/g)) {
+  for (const m of text.matchAll(/<question number="(\d+)" marks="(\d+)"[^>]*>[\s\S]*?<student_answer[^>]*>\n([\s\S]*?)\n<\/student_answer>/g)) {
     const marks = Number(m[2]);
     const answer = m[3];
     const score = answer.includes("GRADE_FULL") ? marks : answer.includes("GRADE_ZERO") ? 0 : Math.floor(marks / 2);
-    grades.push({ question: Number(m[1]), score, feedback: `Mock feedback for question ${m[1]}: ${score} of ${marks}.` });
+    // Worked problems come as numbered steps (S32): the feedback names one, as the real grader is told to.
+    const step = answer.match(/^Step (\d+):/gm)?.length ? ` Step ${answer.match(/^Step (\d+):/gm).length}: check this line.` : "";
+    grades.push({ question: Number(m[1]), score, feedback: `Mock feedback for question ${m[1]}: ${score} of ${marks}.${step}` });
   }
   return { grades };
 }
@@ -213,6 +215,10 @@ export function mockOcr(body) {
   return pages.join("\n\n");
 }
 
+/** The steps read from a photo of handwritten working (S32). */
+export const MOCK_WORKING = "Step 1: $x^2 + 3 = 7$\nStep 2: $x^2 = 4$\nStep 3: $x = 2$";
+export const WORKING_SYSTEM_START = "You read a photo of a secondary-school student's handwritten working";
+
 /** Send `reply` as a Messages API SSE stream, in small pieces (or a refusal). */
 function streamText(res, body, raw, reply, refusal = false) {
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "request-id": "req_mock_stream" });
@@ -257,6 +263,7 @@ function streamText(res, body, raw, reply, refusal = false) {
 function streamChatReply(res, body, raw, failures) {
   const systemText = Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : (body.system ?? "");
   if (systemText.startsWith("You transcribe pages")) return streamText(res, body, raw, mockOcr(body));
+  if (systemText.startsWith(WORKING_SYSTEM_START)) return streamText(res, body, raw, MOCK_WORKING);
   const question = lastUserText(body);
   if (question.includes("TRIGGER_FAIL_THEN_OK") && (failures.get(question) ?? 0) < 3) {
     failures.set(question, (failures.get(question) ?? 0) + 1);
@@ -293,7 +300,10 @@ export function createMockAnthropic() {
       // Test-only: the tutor (streaming) requests received so far, so browser tests can
       // check exactly what the tutor model was, and wasn't, sent.
       if (req.method === "GET" && req.url === "/debug/tutor-requests") {
-        const isOcr = (r) => (Array.isArray(r.body.system) ? r.body.system[0]?.text : r.body.system ?? "").startsWith("You transcribe pages");
+        const isOcr = (r) => {
+          const system = Array.isArray(r.body.system) ? r.body.system[0]?.text : (r.body.system ?? "");
+          return system.startsWith("You transcribe pages") || system.startsWith(WORKING_SYSTEM_START);
+        };
         const tutor = requests.filter((r) => r.body.stream && !isOcr(r)).map((r) => ({ system: r.body.system, messages: r.body.messages }));
         return respond(res, 200, { count: tutor.length, requests: tutor });
       }

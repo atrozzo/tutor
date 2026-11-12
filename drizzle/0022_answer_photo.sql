@@ -1,0 +1,1 @@
+ALTER TABLE `quiz_answers` ADD `photo_path` text;

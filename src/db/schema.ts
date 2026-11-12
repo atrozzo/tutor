@@ -364,6 +364,8 @@ export const quizAnswers = sqliteTable("quiz_answers", {
   selectedOption: integer("selected_option"),
   /** Short answer / worked problem: the student's text. */
   text: text("text"),
+  /** Worked problem answered with a photo (S32): the photo, relative to the uploads folder. `text` is its transcription. */
+  photoPath: text("photo_path"),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   /** Marks for this answer (S17): multiple choice on submission, open answers once marked. */
   score: integer("score"),

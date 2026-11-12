@@ -155,6 +155,13 @@
       "when": 1794503445495,
       "tag": "0021_transcribed_at",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1794521034341,
+      "tag": "0022_answer_photo",
+      "breakpoints": true
     }
   ]
 }
