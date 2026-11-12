@@ -8,7 +8,7 @@ import { db } from "@/db";
 import { requireUser } from "@/lib/auth/dal";
 import { getStudentTopic } from "@/lib/progress";
 import { loadEnv } from "@/lib/env";
-import { quizResults, studentQuiz } from "@/lib/quiz/service";
+import { listAttempts, quizResults, studentQuiz } from "@/lib/quiz/service";
 import { QuizRunner } from "./QuizRunner";
 import { Results } from "./Results";
 
@@ -67,7 +67,7 @@ async function QuizView({
           <TryForm topicId={topic.id} label="Try again" />
         </div>
       ) : results ? (
-        <Results results={results} passMark={loadEnv().PASS_MARK} />
+        <Results results={results} passMark={loadEnv().PASS_MARK} topicId={topic.id} attempts={listAttempts(db(), user.id, topic.id)} />
       ) : (
         <QuizRunner
           key={quiz.id}

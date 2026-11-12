@@ -172,6 +172,13 @@ export const MOCK_HELP_REPLIES = [
   ["Can I have a hint", "Hint: look again at the first step. What happens there? (I won't give the answer yet.)"],
 ];
 
+/** Opening of a quiz review (S18): names the score and the first missed question. */
+export const MOCK_REVIEW = (kickoff) => {
+  const percent = kickoff.match(/scored (\d+)%/)?.[1] ?? "?";
+  const missed = [...kickoff.matchAll(/^Question (\d+) \(/gm)].map((m) => m[1]);
+  return `Good effort: you scored ${percent}%. Let's go over the ${missed.length} questions you missed, starting with question ${missed[0]}. Quick check: what do you think went wrong there?`;
+};
+
 export const MOCK_TUTOR_REPLY = (question) =>
   [
     `You asked: "${question.slice(0, 80)}".`,
@@ -199,7 +206,9 @@ function streamChatReply(res, body, raw, failures) {
   const refusal = question.includes("TRIGGER_REFUSAL");
   const help = MOCK_HELP_REPLIES.find(([start]) => question.startsWith(start));
   const lesson = lessonContext(body);
-  const reply = question.startsWith("[Lesson start]")
+  const reply = question.startsWith("[Quiz review]")
+    ? MOCK_REVIEW(question)
+    : question.startsWith("[Lesson start]")
     ? lesson.previous
       ? MOCK_WELCOME_BACK(lesson)
       : MOCK_INTRO(lesson)

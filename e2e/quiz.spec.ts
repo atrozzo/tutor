@@ -206,3 +206,58 @@ test("submitting scores multiple choice at once, marks written answers with feed
   await expect(page.getByLabel("Your message")).toBeEnabled();
   await expect(page.getByText("Your quiz is open")).toHaveCount(0);
 });
+
+test("'Review my mistakes' opens the tutor on the wrong answers, then a retake with new questions; every attempt is listed", async ({ page }) => {
+  await openTopic(page);
+  await page.goto(`${topicUrl}/quiz`);
+  const steps = page.getByRole("region", { name: "Next steps" });
+  await expect(steps.getByRole("button", { name: "Retake the quiz" })).toHaveCount(0);
+  await expect(steps).toContainText("Go over your mistakes with the tutor first");
+  const firstPrompts = await page.getByRole("region", { name: "Your answers" }).getByRole("listitem").allTextContents();
+
+  // The review: a fresh session that starts from the missed questions (question 1 was right).
+  const before = (await (await page.request.get("http://127.0.0.1:3199/debug/tutor-requests")).json()).count;
+  await steps.getByRole("button", { name: "Review my mistakes" }).click();
+  await expect(page).toHaveURL(/\/learn\/topics\/\d+\?review=\d+$/);
+  const first = conversation(page).locator('[data-role="assistant"]').first();
+  await expect(first).toContainText("Good effort: you scored 27%", { timeout: 15_000 });
+  await expect(first).toContainText("starting with question 2");
+  await expect(page.locator('[data-streaming="true"]')).toHaveCount(0);
+  const sent = (await (await page.request.get("http://127.0.0.1:3199/debug/tutor-requests")).json()).requests.slice(before);
+  const kickoff = JSON.stringify(sent[0].messages);
+  expect(kickoff).toContain("[Quiz review]");
+  expect(kickoff).toContain("Question 2 (1 of 2 marks)");
+  expect(kickoff).not.toContain("Question 1 (");
+  await expect(page.getByText(/^Earlier sessions/)).toBeVisible(); // the lesson so far is kept
+  await expect(page.getByRole("region", { name: "Quiz" })).toContainText("ready for the quiz");
+
+  // The retake is open now, with new questions.
+  await page.goto(`${topicUrl}/quiz`);
+  await page.getByRole("region", { name: "Next steps" }).getByRole("button", { name: "Retake the quiz" }).click();
+  await expect(page.getByText(/^Question 1 of \d+$/)).toBeVisible({ timeout: 20_000 });
+  const nav = page.getByRole("navigation", { name: "Questions" });
+  const total = await nav.getByRole("button").count();
+  for (let n = 1; n <= total; n++) {
+    const q = page.getByRole("region", { name: `Question ${n}`, exact: true });
+    expect(firstPrompts.join("\n")).not.toContain((await q.locator("p").nth(1).textContent()) ?? "");
+    if (await q.getByText("Multiple choice").count()) await q.getByLabel("Option B").check();
+    else await q.getByRole("textbox").fill("A full answer GRADE_FULL");
+    await expect(q.locator('[data-save-state="saved"]')).toBeVisible();
+    await page.getByRole("button", { name: n === total ? "Review answers" : "Next" }).click();
+  }
+  await page.getByRole("button", { name: "Submit quiz" }).click();
+
+  const score = page.getByRole("region", { name: "Score" });
+  await expect(score).toContainText("100%", { timeout: 20_000 });
+  await expect(score).toContainText("Passed");
+  const attempts = page.getByRole("region", { name: "All attempts" });
+  await expect(attempts).toContainText("Best 100% · Latest 100%");
+  await expect(attempts.getByRole("row")).toHaveCount(3); // header + 2 attempts
+  await expect(attempts.getByRole("row").nth(1)).toContainText("Passed");
+  await expect(attempts.getByRole("row").nth(2)).toContainText("27%");
+  await expect(page.getByRole("button", { name: "Practise again with new questions" })).toBeVisible();
+
+  await page.goto(topicUrl);
+  await expect(page.getByText("Best quiz score 100%")).toBeVisible();
+  await expect(page.getByText("Passed").first()).toBeVisible();
+});

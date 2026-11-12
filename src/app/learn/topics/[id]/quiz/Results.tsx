@@ -1,10 +1,10 @@
-import { retryGradingAction } from "@/app/actions/quiz";
+import { retakeQuizAction, retryGradingAction, reviewMistakesAction } from "@/app/actions/quiz";
 import { Markdown } from "@/components/Markdown";
 import { RefreshWhilePending } from "@/components/RefreshWhilePending";
 import { buttonClass } from "@/components/ui";
 import type { QuestionKind } from "@/db/enums";
 import { formatDate } from "@/lib/format";
-import type { QuizResults } from "@/lib/quiz/service";
+import { canRetake, mistakes, scoreSummary, type Attempt, type QuizResults } from "@/lib/quiz/service";
 
 const KIND_LABEL: Record<QuestionKind, string> = {
   multiple_choice: "Multiple choice",
@@ -19,9 +19,21 @@ const lines = (text: string) => text.replace(/\n/g, "  \n");
  * Score and feedback (S17). Multiple choice is marked as soon as the quiz is
  * submitted; open answers show "Marking…" until the AI has marked them.
  */
-export function Results({ results, passMark }: { results: QuizResults; passMark: number }) {
+export function Results({
+  results,
+  passMark,
+  topicId,
+  attempts,
+}: {
+  results: QuizResults;
+  passMark: number;
+  topicId: number;
+  attempts: Attempt[];
+}) {
   const graded = results.status === "graded";
   const marking = !graded && !results.gradeError;
+  const missed = mistakes(results).length;
+  const retake = canRetake({ status: results.status, passed: results.passed, reviewedAt: results.reviewedAt });
 
   return (
     <div className="space-y-5">
@@ -60,6 +72,35 @@ export function Results({ results, passMark }: { results: QuizResults; passMark:
           updates by itself.
         </p>
       )}
+
+      {graded && (
+        <section aria-label="Next steps" className="space-y-3">
+          <div className="flex flex-wrap gap-3">
+            {missed > 0 && (
+              <form action={reviewMistakesAction}>
+                <input type="hidden" name="topicId" value={topicId} />
+                <input type="hidden" name="quizId" value={results.id} />
+                <button type="submit" className={results.passed ? "rounded-lg border px-5 py-3" : buttonClass}>
+                  Review my mistakes
+                </button>
+              </form>
+            )}
+            {retake && (
+              <form action={retakeQuizAction}>
+                <input type="hidden" name="topicId" value={topicId} />
+                <button type="submit" className={results.passed ? buttonClass : "rounded-lg border px-5 py-3"}>
+                  {results.passed ? "Practise again with new questions" : "Retake the quiz"}
+                </button>
+              </form>
+            )}
+          </div>
+          {!retake && (
+            <p className="text-sm opacity-80">Go over your mistakes with the tutor first, then you can retake the quiz with new questions.</p>
+          )}
+        </section>
+      )}
+
+      <Attempts attempts={attempts} currentId={results.id} />
 
       <section aria-label="Your answers" className="space-y-3">
         <h3 className="text-lg font-semibold">Your answers</h3>
@@ -130,5 +171,42 @@ export function Results({ results, passMark }: { results: QuizResults; passMark:
         </ol>
       </section>
     </div>
+  );
+}
+
+function Attempts({ attempts, currentId }: { attempts: Attempt[]; currentId: number }) {
+  const { best, latest } = scoreSummary(attempts);
+  if (attempts.length < 2 && best === null) return null;
+  return (
+    <section aria-label="All attempts" className="space-y-2">
+      <h3 className="text-lg font-semibold">All attempts</h3>
+      {best !== null && (
+        <p className="text-sm">
+          Best <strong>{best}%</strong> · Latest <strong>{latest}%</strong>
+        </p>
+      )}
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-black/15 dark:border-white/20">
+            <th className="py-1.5 font-medium">Attempt</th>
+            <th className="py-1.5 font-medium">Date</th>
+            <th className="py-1.5 font-medium">Score</th>
+            <th className="py-1.5 font-medium">Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {attempts.map((a) => (
+            <tr key={a.id} className="border-b border-black/5 dark:border-white/10" aria-current={a.id === currentId ? "true" : undefined}>
+              <td className="py-1.5">{a.attempt}</td>
+              <td className="py-1.5">{a.submittedAt ? formatDate(a.submittedAt) : "—"}</td>
+              <td className="py-1.5">{a.percent !== null ? `${a.percent}%` : "—"}</td>
+              <td className="py-1.5">
+                {a.status === "graded" ? (a.passed ? "Passed" : "Not yet") : a.status === "submitted" ? "Marking" : "In progress"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }

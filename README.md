@@ -164,7 +164,7 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - **5–10 questions** mixing **multiple choice**, **short answer** and **worked problems**, in a mix that fits the subject. Every objective gets at least one question (`src/lib/quiz/generate.ts`).
 - Questions, **answer keys, model answers and marking rubrics** are generated together with structured output and stored (`quizzes`, `quiz_questions`). The app checks the rules: number of questions, objective coverage, at least two kinds, valid options, a rubric for open questions, and no repeats. If the first quiz breaks a rule, the model gets one more try with the problems listed.
 - **Keys never reach the student before submission.** The student's view (`studentQuiz`) only selects question text, options and marks.
-- **Retakes ask new questions.** Earlier questions are sent as `<previous_questions>`, and any repeat is rejected. The retake button arrives with results in S18.
+- **Retakes ask new questions.** Earlier questions are sent as `<previous_questions>`, and any repeat is rejected.
 - **Taking the quiz (S16)**: one question per screen.
   - It shows "Question 3 of 7", a progress bar, numbered question buttons, and Back/Next.
   - Multiple choice uses option buttons. Short answers use a text box.
@@ -180,6 +180,12 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - Answers, scores and feedback are stored (`quiz_answers.score`/`feedback`, `quizzes.score`/`percent`/`passed`).
   - If marking fails, the page offers **Try again**. Marking cut short by a restart is flagged on startup.
 - **The tutor chat is closed while a quiz is being written or answered.** The topic page shows **Continue the quiz** instead, and the chat endpoint answers 409. It's back once the quiz is submitted.
+
+## Review and retake
+
+- **Review my mistakes** on the results page opens a fresh tutor session. The lesson so far is kept, with notes. The session starts from a hidden `[Quiz review]` message listing only the questions that didn't get full marks: the student's answer, the marks, the marker's feedback and the correct answer (`reviewKickoff` in `src/lib/quiz/service.ts`). The tutor rules have a "Quiz review" section: go through each missed question, re-teach the idea in a new way and check understanding, then point to the Retake button.
+- **Retake** gives new questions. If the quiz wasn't passed, it opens once the review has been started (`quizzes.reviewed_at`). If it was passed, **Practise again with new questions** is available straight away.
+- **Every attempt is listed** on the results page, with date, score and result, plus the best and latest scores. The topic page shows the best and latest too. A passed topic stays passed after a lower retake.
 
 ## Configuration
 

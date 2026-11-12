@@ -1,0 +1,1 @@
+ALTER TABLE `quizzes` ADD `reviewed_at` integer;

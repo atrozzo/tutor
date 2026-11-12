@@ -306,6 +306,8 @@ export const quizzes = sqliteTable(
     gradedAt: integer("graded_at", { mode: "timestamp" }),
     /** Why marking the open answers failed (the student can try again). */
     gradeError: text("grade_error"),
+    /** When the student opened "Review my mistakes" with the tutor (S18); a retake needs it if they didn't pass. */
+    reviewedAt: integer("reviewed_at", { mode: "timestamp" }),
   },
   (t) => [index("quizzes_student_topic_idx").on(t.studentId, t.topicId)],
 );
