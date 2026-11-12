@@ -245,6 +245,17 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - **The child sees the change** on their results ("Your parent changed this mark (it was 2): …"), and the tutor's quiz review sees the note too.
 - **For the evals (S26)**: `gradingExamples()` turns the latest correction of each open question into a labelled grading example: question, rubric, model answer, answer, AI mark, parent mark and note.
 
+## Flagged messages and well-being alerts (parent)
+
+- **♥ Well-being alerts** sit at the top of the parent area (and of that child's progress page). They show each message where the check saw signs of distress, until you press **Mark as seen**. The tutor has already replied kindly and pointed to a trusted adult and Childline (S14).
+- **Flagged messages →** opens `/admin/flags`: every off-topic, unsafe and well-being message, newest first. Each shows:
+  - the time (Irish time), child, subject and topic
+  - the message and the verdict (icon and word)
+  - why it was flagged
+  - when you saw it
+- **Filters**: by child and by type (with counts). They live in the address (`?child=…&type=wellbeing`), so a filtered view can be bookmarked.
+- Seen flags stay in the log (`chat_messages.acknowledged_at`, migration 0018). Students can't open the page.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):

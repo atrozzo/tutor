@@ -105,6 +105,8 @@ export function MicButton({
 
   function down(e: PointerEvent<HTMLButtonElement>) {
     if (e.button !== 0) return;
+    // Keep the pointer on the button while it's held, even if the page moves under it.
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     press.current = { at: Date.now(), started: !listening };
     if (!listening) onStart();
   }
@@ -125,7 +127,7 @@ export function MicButton({
       type="button"
       onPointerDown={down}
       onPointerUp={up}
-      onPointerLeave={() => press.current && up()}
+      onPointerCancel={() => press.current && up()}
       onClick={click}
       onContextMenu={(e) => e.preventDefault()}
       disabled={disabled}

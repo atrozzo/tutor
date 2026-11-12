@@ -15,7 +15,9 @@ import {
   type DashboardSubject,
   type StudyWeek,
 } from "@/lib/dashboard";
+import { WellbeingAlerts } from "@/components/flags";
 import { loadEnv } from "@/lib/env";
+import { unacknowledgedWellbeing } from "@/lib/flags";
 import { formatDate } from "@/lib/format";
 
 /** The parent's progress dashboard for one child (S23): everything on one screen. */
@@ -76,6 +78,8 @@ async function Dashboard({
           ))}
         </nav>
       </div>
+
+      <WellbeingAlerts flags={unacknowledgedWellbeing(db(), student.id)} logHref={`/admin/flags?child=${student.id}`} />
 
       <h2 className="text-2xl font-semibold">{student.displayName}</h2>
 

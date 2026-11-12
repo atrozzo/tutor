@@ -96,6 +96,8 @@ test("tap the mic: the words appear live in the box, in Irish English, and can b
 
 test("hold the mic while speaking and let go to stop (push-to-talk)", async ({ page }) => {
   await openTopic(page);
+  // Let the page settle (the read-aloud controls appear once the voices load).
+  await expect(page.getByRole("group", { name: "Read aloud" }).first()).toBeVisible();
   const mic = page.getByRole("button", { name: "Speak", exact: true });
   await mic.hover();
   await page.mouse.down();

@@ -21,6 +21,7 @@ export function fakeMessage(overrides: Partial<ChatMessage> & Pick<ChatMessage, 
     guardVerdict: null,
     guardReason: null,
     guardMs: null,
+    acknowledgedAt: null,
     createdAt: new Date(),
     ...overrides,
   };
