@@ -17,10 +17,16 @@ export async function overrideScoreAction(_prev: OverrideState, form: FormData):
     .object({
       quizId: z.coerce.number().int().positive(),
       questionId: z.coerce.number().int().positive(),
-      score: z.coerce.number().int("Use a whole number.").min(0, "The mark can't be below 0."),
+      // An empty field must not count as 0.
+      score: z
+        .string()
+        .trim()
+        .min(1, "Enter a mark.")
+        .transform(Number)
+        .pipe(z.number().int("Use a whole number.").min(0, "The mark can't be below 0.")),
       note: z.string(),
     })
-    .safeParse({ quizId: form.get("quizId"), questionId: form.get("questionId"), score: form.get("score"), note: form.get("note") ?? "" });
+    .safeParse({ quizId: form.get("quizId"), questionId: form.get("questionId"), score: form.get("score") ?? "", note: form.get("note") ?? "" });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the mark." };
   try {
     overrideScore(db(), parsed.data, loadEnv().PASS_MARK);
