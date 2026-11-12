@@ -32,7 +32,7 @@ export default defineConfig({
       command:
         "rm -rf .e2e-data && " +
         "cp -r .next/static .next/standalone/.next/ && cp -r public drizzle .next/standalone/ && " +
-        `DATA_DIR="$PWD/.e2e-data" PORT=${PORT} HOSTNAME=127.0.0.1 ` +
+        `DATA_DIR="$PWD/.e2e-data" BACKUP_ENABLED=false PORT=${PORT} HOSTNAME=127.0.0.1 ` +
         `ANTHROPIC_API_KEY=test-key ANTHROPIC_BASE_URL=http://127.0.0.1:${MOCK_AI_PORT} ` +
         "node .next/standalone/server.js",
       url: `http://127.0.0.1:${PORT}/api/health`,

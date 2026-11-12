@@ -19,16 +19,19 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    BACKUP_DIR=/backups
 
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 # SQL migrations are applied at startup (src/instrumentation.ts)
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
+# Restore script and its helpers (S28): node scripts/restore.mjs <backup>
+COPY --from=build --chown=node:node /app/scripts ./scripts
 
 # Data folders owned by the unprivileged node user; volumes mount here.
-RUN mkdir -p /data/db /data/uploads && chown -R node:node /data
+RUN mkdir -p /data/db /data/uploads /backups && chown -R node:node /data /backups
 USER node
 
 EXPOSE 3000

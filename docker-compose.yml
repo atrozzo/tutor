@@ -14,7 +14,11 @@ services:
     volumes:
       - tutor-db:/data/db
       - tutor-uploads:/data/uploads
+      # Nightly backups (S28). Set BACKUP_HOST_DIR in .env to a folder on this computer
+      # (e.g. a OneDrive folder) to keep them outside Docker; otherwise a named volume.
+      - ${BACKUP_HOST_DIR:-tutor-backups}:/backups
 
 volumes:
   tutor-db:
   tutor-uploads:
+  tutor-backups:
