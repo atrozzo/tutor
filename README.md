@@ -208,7 +208,7 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - 90° → "90 degrees"
   - tables are read row by row ("Term: Erosion, Meaning: …")
   - Markdown symbols (`**`, `#`, `|`, `$`) are never read out
-- It uses the browser's voices (`speechSynthesis`), preferring an Irish English voice, then British, then any English, and within each an on-device voice over a network one (network voices send the text to a third party). Each sentence is a separate utterance, so long replies aren't cut off. Behind a small `Speaker` interface, so local Piper can replace it later (S30). It works on any page; it doesn't need HTTPS like the microphone does.
+- It uses the device's own voices (`speechSynthesis`), preferring Irish English, then British, then any English. **Online voices are never used**: they would send the tutor's words to another company. A device with no built-in English voice (some Linux machines, Chromebooks and Android browsers) doesn't read aloud at all, and the read-aloud controls are hidden there. Each sentence is a separate utterance, so long replies aren't cut off. Behind a small `Speaker` interface, so local Piper can replace it later (S30). It works on any page; it doesn't need HTTPS like the microphone does.
 
 ## Voice / Text-only mode and voice settings
 

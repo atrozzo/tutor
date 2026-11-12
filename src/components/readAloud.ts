@@ -50,10 +50,19 @@ export function useSpeakingId(): number | null {
   return useSyncExternalStore(subscribe, () => speakingId, () => null);
 }
 
-/** Whether this device can read aloud (false on the server and until hydrated). */
+/** Whether this device can read aloud: text-to-speech with an on-device English voice (false on the server and until hydrated). */
 export function useCanSpeak(): boolean {
   return useSyncExternalStore(
-    () => () => {},
+    (cb) => {
+      // Browsers fill the voice list a moment after the page loads.
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return () => {};
+      window.speechSynthesis.addEventListener?.("voiceschanged", cb);
+      const timer = setTimeout(cb, 300);
+      return () => {
+        window.speechSynthesis.removeEventListener?.("voiceschanged", cb);
+        clearTimeout(timer);
+      };
+    },
     () => speaker.available(),
     () => false,
   );

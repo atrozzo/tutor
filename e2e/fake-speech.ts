@@ -59,9 +59,10 @@ export async function fakeSpeech(page: Page, script: { phrases?: string[]; error
 /**
  * Replaces text-to-speech with a recorder: every utterance's text is kept in
  * window.__spoken, each "plays" for 250 ms, and cancel() is counted in
- * window.__cancels. "unsupported" removes speech synthesis entirely.
+ * window.__cancels. "unsupported" removes speech synthesis entirely; "online-only"
+ * offers only a network voice, which the app must never use.
  */
-export async function fakeSynthesis(page: Page, mode: "supported" | "unsupported" = "supported") {
+export async function fakeSynthesis(page: Page, mode: "supported" | "unsupported" | "online-only" = "supported") {
   await page.addInitScript((m) => {
     const w = window as unknown as Record<string, unknown>;
     if (m === "unsupported") {
@@ -89,11 +90,14 @@ export async function fakeSynthesis(page: Page, mode: "supported" | "unsupported
     };
     const synth = {
       speaking: false,
-      getVoices: () => [
-        { voiceURI: "fake-ie", name: "Irish voice", lang: "en-IE", localService: true },
-        { voiceURI: "fake-gb", name: "British voice", lang: "en-GB", localService: true },
-        { voiceURI: "fake-online", name: "Online voice", lang: "en-US", localService: false },
-      ],
+      getVoices: () =>
+        m === "online-only"
+          ? [{ voiceURI: "fake-online", name: "Online voice", lang: "en-US", localService: false }]
+          : [
+              { voiceURI: "fake-ie", name: "Irish voice", lang: "en-IE", localService: true },
+              { voiceURI: "fake-gb", name: "British voice", lang: "en-GB", localService: true },
+              { voiceURI: "fake-online", name: "Online voice", lang: "en-US", localService: false },
+            ],
       speak(u: Utt) {
         queue.push(u);
         if (!current) next();

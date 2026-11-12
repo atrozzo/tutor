@@ -14,30 +14,33 @@ export interface Speaker {
 type VoiceInfo = Pick<SpeechSynthesisVoice, "voiceURI" | "lang"> & { localService?: boolean };
 
 /**
- * The best voice for Irish English: the chosen one (only if it's on-device, S22),
- * else en-IE, en-GB, any English.
- * Within each language, on-device voices come first: network voices (such as
- * Chrome's "Google" voices) send the reply text to a third party.
+ * The voice to read with: the chosen one, else Irish English, British, any English.
+ * Only on-device voices are ever used: network voices (such as Chrome's "Google"
+ * voices) would send the tutor's words to another company, and only the Claude
+ * API may receive them. Undefined when the device has no on-device English voice,
+ * and then nothing is read aloud.
  */
 export function pickVoice<V extends VoiceInfo>(voices: V[], chosen?: string | null): V | undefined {
   const lang = (v: V) => v.lang.toLowerCase().replace("_", "-");
-  const best = (match: (v: V) => boolean) => {
-    const all = voices.filter(match);
-    return all.find((v) => v.localService !== false) ?? all[0];
-  };
+  const onDevice = voices.filter((v) => v.localService !== false && lang(v).startsWith("en"));
   return (
-    voices.find((v) => chosen && v.voiceURI === chosen && v.localService !== false) ??
-    best((v) => lang(v) === "en-ie") ??
-    best((v) => lang(v) === "en-gb") ??
-    best((v) => lang(v).startsWith("en"))
+    onDevice.find((v) => chosen && v.voiceURI === chosen) ??
+    onDevice.find((v) => lang(v) === "en-ie") ??
+    onDevice.find((v) => lang(v) === "en-gb") ??
+    onDevice[0]
   );
+}
+
+function hasSynthesis(): boolean {
+  return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
 }
 
 let generation = 0;
 
 export const webSpeaker: Speaker = {
   available() {
-    return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+    // The voice list can arrive a moment after the page loads (see useCanSpeak).
+    return hasSynthesis() && pickVoice(window.speechSynthesis.getVoices()) !== undefined;
   },
   speak(markdown, { onEnd, voiceURI, rate = 1 }) {
     const synth = window.speechSynthesis;
@@ -51,12 +54,13 @@ export const webSpeaker: Speaker = {
       finished = true;
       onEnd();
     };
-    if (parts.length === 0) return finish();
+    // No on-device voice: say nothing rather than let the browser pick a network voice.
+    if (parts.length === 0 || !voice) return finish();
     // One utterance per sentence: some browsers stop long utterances part-way.
     parts.forEach((text, i) => {
       const u = new SpeechSynthesisUtterance(text);
-      if (voice) u.voice = voice as SpeechSynthesisVoice;
-      u.lang = voice?.lang ?? "en-IE";
+      u.voice = voice as SpeechSynthesisVoice;
+      u.lang = voice.lang;
       u.rate = rate;
       if (i === parts.length - 1) u.onend = finish;
       u.onerror = finish;
@@ -67,7 +71,7 @@ export const webSpeaker: Speaker = {
     };
   },
   stop() {
-    if (!this.available()) return;
+    if (!hasSynthesis()) return;
     generation++;
     window.speechSynthesis.cancel();
     stopCurrent();
