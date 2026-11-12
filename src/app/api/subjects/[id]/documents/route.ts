@@ -6,7 +6,7 @@ import { readSessionUser } from "@/lib/auth/dal";
 import { after } from "next/server";
 import { saveUpload, UploadError } from "@/lib/documents";
 import { dataPaths } from "@/lib/env";
-import { runExtraction } from "@/lib/extraction";
+import { extractAndTranscribe } from "@/lib/ocr";
 import { formatBytes } from "@/lib/format";
 import { getSubject } from "@/lib/subjects";
 
@@ -51,7 +51,8 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/subjects/[id
       uploadsDir,
     });
     // Read the text after responding, so big PDFs don't hold up the upload (S05).
-    after(() => runExtraction(db(), document.id, uploadsDir));
+    // Read the text; scans and photos are then transcribed by the AI (S29).
+    after(() => extractAndTranscribe(db(), document.id, uploadsDir));
     return Response.json({ document }, { status: 201 });
   } catch (err) {
     if (err instanceof UploadError) return error(err.message, err.status);

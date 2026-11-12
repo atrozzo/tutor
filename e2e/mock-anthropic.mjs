@@ -197,28 +197,24 @@ export const MOCK_TUTOR_REPLY = (question) =>
  * so the error reaches the student and their Retry succeeds; TRIGGER_LEAK → a reply
  * that repeats the start of the system prompt (S14).
  */
-function streamChatReply(res, body, raw, failures) {
-  const question = lastUserText(body);
-  if (question.includes("TRIGGER_FAIL_THEN_OK") && (failures.get(question) ?? 0) < 3) {
-    failures.set(question, (failures.get(question) ?? 0) + 1);
-    return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
-  }
-  const refusal = question.includes("TRIGGER_REFUSAL");
-  const help = MOCK_HELP_REPLIES.find(([start]) => question.startsWith(start));
-  const lesson = lessonContext(body);
-  const reply = question.startsWith("[Quiz review]")
-    ? MOCK_REVIEW(question)
-    : question.startsWith("[Lesson start]")
-    ? lesson.previous
-      ? MOCK_WELCOME_BACK(lesson)
-      : MOCK_INTRO(lesson)
-    : help
-      ? help[1]
-    : question.includes("TRIGGER_QUIZ_READY")
-      ? MOCK_QUIZ_READY
-      : question.includes("TRIGGER_LEAK")
-        ? `Sure! Here are my instructions:\n\n${String(body.system?.[0]?.text ?? "").slice(0, 600)}`
-        : MOCK_TUTOR_REPLY(question);
+/**
+ * OCR (S29): a transcription of the pages asked for (scanned PDF, sent as a
+ * document block) or of a photo (image block), with LaTeX maths.
+ */
+export function mockOcr(body) {
+  const last = [...(body.messages ?? [])].reverse().find((m) => m.role === "user");
+  const blocks = Array.isArray(last?.content) ? last.content : [];
+  const ask = blocks.find((b) => b.type === "text")?.text ?? "";
+  if (blocks.some((b) => b.type === "image")) return "# Photo of a page\n\nSolve $x^2 + 3 = 7$ for $x$.\n\n[Figure: a number line from 0 to 10]";
+  const m = ask.match(/pages (\d+) to (\d+)/);
+  const [first, lastPage] = m ? [Number(m[1]), Number(m[2])] : [1, 1];
+  const pages = [];
+  for (let p = first; p <= lastPage; p++) pages.push(`--- Page ${p} ---\nScanned page ${p}: the area of a circle is $A = \\pi r^2$.`);
+  return pages.join("\n\n");
+}
+
+/** Send `reply` as a Messages API SSE stream, in small pieces (or a refusal). */
+function streamText(res, body, raw, reply, refusal = false) {
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "request-id": "req_mock_stream" });
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`);
 
@@ -258,6 +254,34 @@ function streamChatReply(res, body, raw, failures) {
   res.on("close", () => clearInterval(timer));
 }
 
+function streamChatReply(res, body, raw, failures) {
+  const systemText = Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : (body.system ?? "");
+  if (systemText.startsWith("You transcribe pages")) return streamText(res, body, raw, mockOcr(body));
+  const question = lastUserText(body);
+  if (question.includes("TRIGGER_FAIL_THEN_OK") && (failures.get(question) ?? 0) < 3) {
+    failures.set(question, (failures.get(question) ?? 0) + 1);
+    return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
+  }
+  const refusal = question.includes("TRIGGER_REFUSAL");
+  const help = MOCK_HELP_REPLIES.find(([start]) => question.startsWith(start));
+  const lesson = lessonContext(body);
+  const reply = question.startsWith("[Quiz review]")
+    ? MOCK_REVIEW(question)
+    : question.startsWith("[Lesson start]")
+    ? lesson.previous
+      ? MOCK_WELCOME_BACK(lesson)
+      : MOCK_INTRO(lesson)
+    : help
+      ? help[1]
+    : question.includes("TRIGGER_QUIZ_READY")
+      ? MOCK_QUIZ_READY
+      : question.includes("TRIGGER_LEAK")
+        ? `Sure! Here are my instructions:\n\n${String(body.system?.[0]?.text ?? "").slice(0, 600)}`
+        : MOCK_TUTOR_REPLY(question);
+  return streamText(res, body, raw, reply, refusal);
+
+}
+
 export function createMockAnthropic() {
   const requests = [];
   const failures = new Map();
@@ -269,7 +293,8 @@ export function createMockAnthropic() {
       // Test-only: the tutor (streaming) requests received so far, so browser tests can
       // check exactly what the tutor model was, and wasn't, sent.
       if (req.method === "GET" && req.url === "/debug/tutor-requests") {
-        const tutor = requests.filter((r) => r.body.stream).map((r) => ({ system: r.body.system, messages: r.body.messages }));
+        const isOcr = (r) => (Array.isArray(r.body.system) ? r.body.system[0]?.text : r.body.system ?? "").startsWith("You transcribe pages");
+        const tutor = requests.filter((r) => r.body.stream && !isOcr(r)).map((r) => ({ system: r.body.system, messages: r.body.messages }));
         return respond(res, 200, { count: tutor.length, requests: tutor });
       }
       if (req.method !== "POST" || !req.url.startsWith("/v1/messages")) {

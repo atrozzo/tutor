@@ -49,7 +49,8 @@ test("uploaded files are read automatically and their status is shown", async ({
   // The list refreshes by itself while files are being read.
   await expect(row(page, "Syllabus.pdf")).toContainText(/Text ready · 3 pages · \d+ characters/, { timeout: 15_000 });
   await expect(row(page, "Revision notes.docx")).toContainText(/Text ready · \d+ characters/, { timeout: 15_000 });
-  await expect(row(page, "Scanned worksheet.pdf")).toContainText("Scanned, needs OCR", { timeout: 15_000 });
+  // A scan has no text layer: the AI transcribes it, and the parent checks it before use (S29).
+  await expect(row(page, "Scanned worksheet.pdf")).toContainText(/Transcribed \(\d+ characters\)\. Check it/, { timeout: 20_000 });
   await expect(row(page, "Damaged.pdf")).toContainText("Couldn't read the text: This PDF couldn't be read. It may be damaged.", {
     timeout: 15_000,
   });
@@ -70,11 +71,35 @@ test("the parent previews the extracted text", async ({ page }) => {
   await expect(page.getByText(/^[\d.]+ (B|KB) · 3 pages · \d+ characters$/)).toBeVisible();
 });
 
-test("the preview explains a scanned file", async ({ page }) => {
+test("the parent checks and corrects a transcribed scan before the tutor uses it", async ({ page }) => {
   await signInAsParent(page);
   await page.goto(subjectUrl);
-  await row(page, "Scanned worksheet.pdf").getByRole("link", { name: "Preview text of Scanned worksheet.pdf" }).click();
-  await expect(page.getByText("This looks like a scanned document")).toBeVisible();
+  await row(page, "Scanned worksheet.pdf").getByRole("link", { name: "Check the transcription of Scanned worksheet.pdf" }).click();
+  await expect(page).toHaveURL(/\/admin\/documents\/\d+$/);
+  await expect(page.getByText("The AI transcribed this scanned document")).toBeVisible();
+  const box = page.getByLabel("Transcription", { exact: true });
+  await expect(box).toHaveValue(/--- Page 1 ---\nScanned page 1: the area of a circle is \$A = \\pi r\^2\$\./);
+  await expect(box).toHaveValue(/--- Page 2 ---/);
+  // Maths is shown rendered in the preview.
+  await expect(page.getByRole("region", { name: "Preview" }).locator(".katex").first()).toBeVisible();
+
+  await box.fill("Scanned page 1: the area of a circle is $A = \\pi r^2$ (checked).");
+  await page.getByRole("button", { name: "Save and use" }).click();
+  await expect(page).toHaveURL(new RegExp(`${subjectUrl}$`));
+  await expect(row(page, "Scanned worksheet.pdf")).toContainText(/Text ready · 2 pages · \d+ characters/);
+});
+
+test("a photo of a page is transcribed too", async ({ page }) => {
+  await signInAsParent(page);
+  await page.goto(subjectUrl);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 7)]);
+  await chooseFiles(page, { name: "Board photo.jpg", mimeType: "image/jpeg", buffer: jpeg });
+  await expect(row(page, "Board photo.jpg")).toContainText("Photo ·");
+  await expect(row(page, "Board photo.jpg")).toContainText(/Transcribed/, { timeout: 20_000 });
+  await row(page, "Board photo.jpg").getByRole("link", { name: "Check the transcription of Board photo.jpg" }).click();
+  await expect(page.getByLabel("Transcription", { exact: true })).toHaveValue(/Solve \$x\^2 \+ 3 = 7\$ for \$x\$/);
+  await page.getByRole("button", { name: "Save and use" }).click();
+  await expect(row(page, "Board photo.jpg")).toContainText("Text ready");
 });
 
 test("retrying a damaged file fails again gracefully", async ({ page }) => {

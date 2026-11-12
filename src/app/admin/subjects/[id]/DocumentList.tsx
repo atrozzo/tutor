@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { deleteDocumentAction, retryExtractionAction } from "@/app/actions/documents";
+import { deleteDocumentAction, retryExtractionAction, transcribeAction } from "@/app/actions/documents";
 import { RefreshWhilePending } from "@/components/RefreshWhilePending";
 import type { DocumentRow } from "@/db/schema";
 import { formatBytes, formatDate } from "@/lib/format";
 
-const KIND_LABEL: Record<DocumentRow["kind"], string> = { pdf: "PDF", docx: "Word", txt: "Text", md: "Markdown" };
+const KIND_LABEL: Record<DocumentRow["kind"], string> = { pdf: "PDF", docx: "Word", txt: "Text", md: "Markdown", image: "Photo" };
 
 const smallButton =
   "rounded-md border border-black/20 dark:border-white/25 px-3 py-1.5 text-sm hover:bg-black/5 dark:hover:bg-white/10";
@@ -13,7 +13,7 @@ export function DocumentList({ documents }: { documents: DocumentRow[] }) {
   if (documents.length === 0) {
     return <p className="opacity-70">No files yet. Upload the program, syllabus or study notes for this subject.</p>;
   }
-  const anyPending = documents.some((d) => d.extractionStatus === "pending");
+  const anyPending = documents.some((d) => d.extractionStatus === "pending" || d.extractionStatus === "transcribing");
 
   return (
     <>
@@ -29,10 +29,27 @@ export function DocumentList({ documents }: { documents: DocumentRow[] }) {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                {d.extractionStatus === "needs_review" && (
+                  <Link
+                    href={`/admin/documents/${d.id}`}
+                    aria-label={`Check the transcription of ${d.originalName}`}
+                    className="rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
+                  >
+                    Check transcription
+                  </Link>
+                )}
                 {(d.extractionStatus === "done" || d.extractionStatus === "needs_ocr") && (
                   <Link href={`/admin/documents/${d.id}`} aria-label={`Preview text of ${d.originalName}`} className={smallButton}>
                     Preview text
                   </Link>
+                )}
+                {d.extractionStatus === "needs_ocr" && (d.kind === "pdf" || d.kind === "image") && (
+                  <form action={transcribeAction}>
+                    <input type="hidden" name="id" value={d.id} />
+                    <button type="submit" aria-label={`Transcribe ${d.originalName} with AI`} className={smallButton}>
+                      Transcribe with AI
+                    </button>
+                  </form>
                 )}
                 {d.extractionStatus === "failed" && (
                   <form action={retryExtractionAction}>
@@ -78,8 +95,24 @@ function ExtractionStatusLine({ doc: d }: { doc: DocumentRow }) {
     case "needs_ocr":
       return (
         <p className="text-sm text-amber-700 dark:text-amber-400">
-          Scanned, needs OCR: little or no text found ({pages}
-          {chars}). The tutor can&apos;t use this file yet. Upload a text version if you have one.
+          {d.kind === "image"
+            ? "Photo: the tutor can't use it until it's transcribed."
+            : d.kind === "pdf"
+              ? `Scanned, little or no text found (${pages}${chars}): the tutor can't use it until it's transcribed.`
+              : `Little or no text found (${chars}). Upload a version with more text.`}
+          {d.extractionError ? ` Last try: ${d.extractionError}` : ""}
+        </p>
+      );
+    case "transcribing":
+      return (
+        <p className="text-sm opacity-70" role="status">
+          Transcribing with AI… this can take a minute per 10 pages.
+        </p>
+      );
+    case "needs_review":
+      return (
+        <p className="text-sm text-blue-700 dark:text-blue-300">
+          Transcribed ({chars}). Check it, correct anything wrong, then press Save and use. The tutor won&apos;t use it until then.
         </p>
       );
     case "failed":

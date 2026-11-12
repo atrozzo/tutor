@@ -8,13 +8,14 @@ import { getDocument } from "@/lib/documents";
 import { getDocumentText } from "@/lib/extraction";
 import { formatBytes } from "@/lib/format";
 import { getSubject } from "@/lib/subjects";
+import { ReviewTranscription } from "./ReviewTranscription";
 
 /** Show at most this much text in the page; the full text is still stored and used. */
 const PREVIEW_CHARS = 100_000;
 
 export default function DocumentPreviewPage(props: PageProps<"/admin/documents/[id]">) {
   return (
-    <PageFrame title="Extracted text">
+    <PageFrame title="Extracted text" wide>
       <Suspense fallback={<Loading />}>
         <Preview params={props.params} />
       </Suspense>
@@ -45,13 +46,24 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
         </p>
       </div>
 
+      {(doc.extractionStatus === "needs_review" || (doc.extractionStatus === "done" && doc.transcribedAt)) && text ? (
+        <>
+          {doc.extractionStatus === "needs_review" && (
+            <p className="rounded-lg bg-blue-500/10 px-4 py-3">
+              The AI transcribed this {doc.kind === "image" ? "photo" : "scanned document"}. Check it before the tutor uses it.
+            </p>
+          )}
+          <ReviewTranscription id={doc.id} subjectId={doc.subjectId} initial={text} approved={doc.extractionStatus === "done"} />
+        </>
+      ) : null}
+
       {doc.extractionStatus === "needs_ocr" && (
         <p className="rounded-lg bg-amber-500/10 px-4 py-3 text-amber-800 dark:text-amber-300">
           Little or no text was found. This looks like a scanned document, so the tutor can&apos;t use it yet.
         </p>
       )}
 
-      {text === null || text.length === 0 ? (
+      {doc.extractionStatus === "needs_review" || (doc.extractionStatus === "done" && doc.transcribedAt) ? null : text === null || text.length === 0 ? (
         <p className="opacity-70">No text available for this file.</p>
       ) : (
         <>

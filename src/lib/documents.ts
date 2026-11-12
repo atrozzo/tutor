@@ -19,7 +19,32 @@ export class UploadError extends Error {
   }
 }
 
-const EXTENSIONS: Record<string, DocumentKind> = { ".pdf": "pdf", ".docx": "docx", ".txt": "txt", ".md": "md" };
+const EXTENSIONS: Record<string, DocumentKind> = {
+  ".pdf": "pdf",
+  ".docx": "docx",
+  ".txt": "txt",
+  ".md": "md",
+  ".jpg": "image",
+  ".jpeg": "image",
+  ".png": "image",
+  ".webp": "image",
+  ".heic": "image",
+  ".heif": "image",
+};
+
+export type ImageFormat = "jpeg" | "png" | "webp" | "heic";
+
+/** What kind of image the bytes really are (by their signature), or null. */
+export function imageFormat(head: Buffer): ImageFormat | null {
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return "jpeg";
+  if (head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  if (head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP") return "webp";
+  if (head.subarray(4, 8).toString("latin1") === "ftyp") {
+    const brand = head.subarray(8, 12).toString("latin1");
+    if (["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(brand)) return "heic";
+  }
+  return null;
+}
 
 export function kindFromName(name: string): DocumentKind | null {
   return EXTENSIONS[path.extname(name).toLowerCase()] ?? null;
@@ -49,6 +74,8 @@ export function checkContent(kind: DocumentKind, head: Buffer, complete: boolean
       return head.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
         ? null
         : "This file isn't a valid Word (.docx) document.";
+    case "image":
+      return imageFormat(head) ? null : "This file isn't a JPG, PNG, WebP or HEIC photo.";
     case "txt":
     case "md": {
       if (head.includes(0)) return "This doesn't look like a text file.";

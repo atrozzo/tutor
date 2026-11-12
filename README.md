@@ -80,6 +80,22 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - On startup, any file still marked as pending (for example after a restart mid-way) is read again.
 - The parent can **preview** the extracted text at `/admin/documents/:id`.
 
+## Scans and photos (OCR)
+
+- **Photos of pages** (JPG, PNG, WebP or HEIC) can be uploaded alongside documents, and so can **scanned PDFs** (PDFs with little or no text layer).
+- They're **transcribed automatically** by Claude vision (`TUTOR_MODEL`, `src/lib/ocr.ts`):
+  - **text** word for word
+  - **maths** in LaTeX (`$...$` / `$$...$$`)
+  - **tables** as Markdown
+  - **figures** as a one-line `[Figure: …]`
+  - **unreadable bits** as `[unclear]`
+- **How they're sent:**
+  - Scanned PDFs go as a native PDF document, 10 pages per request, with the PDF cached between requests, and each page starts with `--- Page N ---`.
+  - HEIC photos (iPhone) are converted to JPEG on the server (`heic-convert`).
+- **The parent checks it first:** a transcribed file shows **Check transcription**. The page shows the text to correct, with a live preview that renders the maths. **Save and use** makes it available to topic planning and the tutor; until then, it isn't used. The text stays editable afterwards, and **Transcribe again** is there before saving.
+- **Limits:** 60 pages and 32 MB per scanned PDF, and 5 MB per photo. Over a limit, or if the AI is unavailable, the file goes back to "needs OCR" with the reason and a **Transcribe with AI** button.
+- **Cost:** OCR counts towards the monthly AI cap like everything else (feature `ocr` on the usage page). Roughly a cent or two per page with Sonnet 5.5.
+
 ## Topics (AI breakdown)
 
 - On a subject's **Manage topics** page, **Generate topics** sends the readable material to Claude (`TUTOR_MODEL`, default `claude-sonnet-5-5`), which returns an **ordered list of topics**, each with **2–6 learning objectives** and the parts of the material it comes from.
