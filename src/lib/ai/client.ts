@@ -4,6 +4,7 @@ import { assertBudget, BudgetExceededError } from "./budget";
 
 /** Raised when an AI feature is used before an API key is configured. */
 export class AiNotConfiguredError extends Error {
+  override name = "AiNotConfiguredError";
   constructor() {
     super("AI isn't set up yet: add ANTHROPIC_API_KEY to the .env file and restart the app.");
   }

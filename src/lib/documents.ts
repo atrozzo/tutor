@@ -10,6 +10,7 @@ import { formatBytes } from "./format";
 
 /** An upload rejected for a reason the parent should see, with the HTTP status to use. */
 export class UploadError extends Error {
+  override name = "UploadError";
   constructor(
     message: string,
     readonly status: number,

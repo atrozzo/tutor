@@ -21,6 +21,7 @@ export function subjectInputFromForm(form: FormData) {
 }
 
 export class SubjectError extends Error {
+  override name = "SubjectError";
   constructor(
     message: string,
     readonly field?: keyof SubjectInput,

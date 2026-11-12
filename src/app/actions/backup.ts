@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { reportError } from "@/lib/log";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth/dal";
 import { backupNow } from "@/lib/backup";
@@ -13,8 +14,9 @@ export async function backupNowAction(): Promise<void> {
   const paths = dataPaths(env);
   try {
     await backupNow(db(), { backupDir: paths.backupDir, uploadsDir: paths.uploadsDir, keep: env.BACKUP_KEEP });
-  } catch {
-    // Recorded as the last run; the panel shows the error.
+  } catch (err) {
+    // Also recorded as the last run; the panel shows the error.
+    reportError(db(), "backup", err);
   }
   refresh();
 }

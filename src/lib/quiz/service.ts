@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { reportError } from "@/lib/log";
 import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { MAX_ANSWER_CHARS, quizAnswers, quizQuestions, quizzes, topicProgress, type QuestionKind, type Quiz } from "@/db/schema";
@@ -11,7 +12,9 @@ import { GradingError, requestGrades, type OpenAnswer } from "./grade";
 
 /** End-of-topic quizzes (S15): created on request, generated in the background, stored with their keys. */
 
-export class QuizError extends Error {}
+export class QuizError extends Error {
+  override name = "QuizError";
+}
 
 export type QuizDeps = { client: () => Anthropic; model: string; now?: () => Date };
 
@@ -108,6 +111,7 @@ export async function runQuizGeneration(db: Db, quizId: number, deps: QuizDeps):
     });
     return "ready";
   } catch (err) {
+    reportError(db, "quiz.generate", err, { studentId: quiz.studentId, level: err instanceof QuizError ? "warn" : "error" });
     const message = err instanceof QuizError ? err.message : describeAiError(err);
     db.update(quizzes).set({ status: "failed", error: message }).where(eq(quizzes.id, quizId)).run();
     return "failed";
@@ -333,6 +337,7 @@ export async function gradeQuiz(db: Db, quizId: number, deps: GradeDeps): Promis
     });
     return "graded";
   } catch (err) {
+    reportError(db, "quiz.grade", err, { studentId: quiz.studentId, level: err instanceof QuizError ? "warn" : "error" });
     const message = err instanceof QuizError || err instanceof GradingError ? err.message : describeAiError(err);
     db.update(quizzes).set({ gradeError: message }).where(eq(quizzes.id, quizId)).run();
     return "failed";

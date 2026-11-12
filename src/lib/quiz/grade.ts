@@ -40,7 +40,9 @@ export type OpenAnswer = {
 
 export type Grade = { number: number; score: number; feedback: string };
 
-export class GradingError extends Error {}
+export class GradingError extends Error {
+  override name = "GradingError";
+}
 
 export function graderUserContent(subject: string, topic: string, answers: OpenAnswer[], problem?: string): string {
   const e = escapeFrameTags;

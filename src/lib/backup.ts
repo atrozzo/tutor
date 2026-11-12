@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { reportError } from "@/lib/log";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -114,7 +115,7 @@ export function startBackupSchedule(db: () => Db, paths: BackupPaths & { keep: n
   const check = () => {
     const latest = backups(paths.backupDir)[0]?.createdAt ?? null;
     if (!backupDue(latest, new Date(), paths.hour)) return;
-    backupNow(db(), paths).catch((err) => console.error("[tutor] backup failed", err));
+    backupNow(db(), paths).catch((err) => reportError(db(), "backup", err));
   };
   const first = setTimeout(check, 60_000);
   const timer = setInterval(check, 15 * 60_000);

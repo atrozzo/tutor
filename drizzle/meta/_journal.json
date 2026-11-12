@@ -141,6 +141,13 @@
       "when": 1794491043659,
       "tag": "0019_usage_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1794498910257,
+      "tag": "0020_error_log",
+      "breakpoints": true
     }
   ]
 }

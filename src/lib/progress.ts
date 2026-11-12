@@ -7,7 +7,9 @@ function visibleTopicWhere(studentId: number) {
   return and(eq(subjects.studentId, studentId), isNull(subjects.archivedAt), eq(topics.status, "published"));
 }
 
-export class ProgressError extends Error {}
+export class ProgressError extends Error {
+  override name = "ProgressError";
+}
 
 export type PathStatus = ProgressStatus | "not_started";
 

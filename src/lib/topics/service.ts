@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { reportError } from "@/lib/log";
 import { and, asc, eq, inArray, max, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
@@ -9,7 +10,9 @@ import { buildMaterial, cleanRefs, sliceSources, type MaterialDoc } from "./bloc
 import { normalisePlan, requestTopicPlan } from "./generate";
 
 /** A parent-facing problem with a topic operation. */
-export class TopicError extends Error {}
+export class TopicError extends Error {
+  override name = "TopicError";
+}
 
 // ---------------------------------------------------------------- generation
 
@@ -86,6 +89,7 @@ export async function runGeneration(
     });
     return "done";
   } catch (err) {
+    reportError(db, "topics.generate", err, { level: err instanceof TopicError ? "warn" : "error" });
     db.update(subjects)
       .set({ topicGenStatus: "failed", topicGenError: describeAiError(err) })
       .where(eq(subjects.id, subjectId))

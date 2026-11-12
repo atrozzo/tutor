@@ -416,3 +416,25 @@ export const gradeOverrides = sqliteTable(
 );
 
 export type GradeOverride = typeof gradeOverrides.$inferSelect;
+
+/**
+ * Recent errors for the parent's error page (S34). Never message content: only
+ * where it happened, the kind of error, a short message and the request id.
+ */
+export const errorLog = sqliteTable(
+  "error_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    level: text("level", { enum: ["warn", "error"] }).notNull(),
+    source: text("source").notNull(),
+    requestId: text("request_id"),
+    name: text("name").notNull(),
+    message: text("message").notNull(),
+    status: integer("status"),
+    studentId: integer("student_id"),
+  },
+  (t) => [index("error_log_created_idx").on(t.createdAt)],
+);
+
+export type ErrorLogEntry = typeof errorLog.$inferSelect;

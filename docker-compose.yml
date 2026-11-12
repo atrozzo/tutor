@@ -4,6 +4,12 @@ services:
     image: tutor:latest
     container_name: tutor
     restart: unless-stopped
+    # JSON logs (S34) on stdout, rotated: at most 5 files of 10 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     ports:
       - "3000:3000"
     env_file:
