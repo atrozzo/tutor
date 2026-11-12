@@ -28,7 +28,7 @@ const target = path.isAbsolute(arg) || arg.includes(path.sep) ? path.resolve(arg
 try {
   const { files, keptAs } = restoreBackup(target, { dbFile: path.join(dataDir, "db", "tutor.sqlite"), uploadsDir: path.join(dataDir, "uploads") });
   console.log(`Restored ${path.basename(target)}: database and ${files} uploaded files.`);
-  console.log(`The previous data was kept as *.${keptAs} in ${dataDir}. Start the app again.`);
+  console.log(`The previous data was saved in ${keptAs} (restore that folder to undo). Start the app again.`);
 } catch (err) {
   console.error(`Restore failed: ${err instanceof Error ? err.message : err}`);
   process.exit(1);

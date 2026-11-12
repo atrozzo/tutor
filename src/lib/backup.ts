@@ -94,16 +94,18 @@ export function backupHealth(db: Db, backupDir: string, now: Date = new Date()):
   return { latest, count: all.length, last: lastRun(db), stale };
 }
 
-let running = false;
+// On globalThis: the scheduler (instrumentation) and "Back up now" (server action)
+// can load this module in different bundles of the same process.
+const state = globalThis as unknown as { __tutorBackupRunning?: boolean };
 
 /** Make a backup now unless one is already running. */
 export async function backupNow(db: Db, paths: BackupPaths & { keep: number }, now?: Date): Promise<BackupInfo | null> {
-  if (running) return null;
-  running = true;
+  if (state.__tutorBackupRunning) return null;
+  state.__tutorBackupRunning = true;
   try {
     return await runBackup(db, paths, now);
   } finally {
-    running = false;
+    state.__tutorBackupRunning = false;
   }
 }
 

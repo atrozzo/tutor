@@ -301,7 +301,7 @@ docker compose run --rm tutor node scripts/restore.mjs tutor-2026-11-12T0300Z
 docker compose start tutor
 ```
 
-The restore checks the backup's database (`PRAGMA integrity_check`) before touching anything. It keeps your current data as `*.before-restore-<time>` next to the originals, so a restore can be undone. Without Docker, run `node scripts/restore.mjs <backup folder>` with the same `DATA_DIR`, while the app is stopped.
+The restore checks the backup's database (`PRAGMA integrity_check`) before touching anything. It first saves your current data as a folder `before-restore-<time>` next to the backups (in the same format, never pruned), so a restore can be undone by restoring that folder. Without Docker, run `node scripts/restore.mjs <backup folder>` with the same `DATA_DIR`, while the app is stopped.
 
 ## Configuration
 

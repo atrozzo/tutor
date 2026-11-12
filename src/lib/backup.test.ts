@@ -42,6 +42,8 @@ describe("uploads archive", () => {
     fs.mkdirSync(path.join(src, path.dirname(long)), { recursive: true });
     fs.writeFileSync(path.join(src, long), "long");
     fs.mkdirSync(path.join(src, "empty"));
+    const longEmpty = `${"d".repeat(60)}/${"e".repeat(60)}`; // a folder name over 100 bytes
+    fs.mkdirSync(path.join(src, longEmpty), { recursive: true });
     fs.writeFileSync(path.join(src, "bin.dat"), Buffer.alloc(1500, 7));
     const file = path.join(tempDir(), "u.tar.gz");
     expect(writeTarGz(src, file)).toBe(2);
@@ -50,6 +52,7 @@ describe("uploads archive", () => {
     expect(fs.readFileSync(path.join(out, long), "utf8")).toBe("long");
     expect(fs.readFileSync(path.join(out, "bin.dat"))).toEqual(Buffer.alloc(1500, 7));
     expect(fs.statSync(path.join(out, "empty")).isDirectory()).toBe(true);
+    expect(fs.statSync(path.join(out, longEmpty)).isDirectory()).toBe(true);
   });
 
   it("an archive of a missing folder is empty; paths escaping the target are refused", () => {
@@ -132,8 +135,16 @@ describe("restore (documented procedure)", () => {
     expect(restored.prepare("select display_name from users").all()).toEqual([{ display_name: "Luca" }]);
     restored.close();
     expect(fs.readFileSync(path.join(d.uploadsDir, "3", "notes.txt"), "utf8")).toBe("Leaves make food.");
-    expect(fs.existsSync(`${d.dbFile}.before-restore-2026-11-12T10-00-00-000Z`)).toBe(true);
-    expect(fs.existsSync(`${d.uploadsDir}.before-restore-2026-11-12T10-00-00-000Z`)).toBe(true);
+    // The data from before the restore is itself a restorable backup (with Sofia, without notes.txt).
+    const kept = path.join(d.backupDir, "before-restore-2026-11-12T10-00-00-000Z");
+    expect(res.keptAs).toBe(kept);
+    const undo = restoreBackup(kept, { dbFile: d.dbFile, uploadsDir: d.uploadsDir }, new Date("2026-11-12T10:05:00Z"));
+    expect(undo.files).toBe(1);
+    const undone = new Database(d.dbFile, { readonly: true });
+    expect(undone.prepare("select display_name from users order by id").all()).toEqual([{ display_name: "Luca" }, { display_name: "Sofia" }]);
+    undone.close();
+    expect(fs.existsSync(path.join(d.uploadsDir, "3", "notes.txt"))).toBe(false);
+    expect(listBackups(d.backupDir).map((b: { name: string }) => b.name)).toEqual([info.name]); // never pruned or listed
   });
 
   it("refuses an incomplete or damaged backup", () => {

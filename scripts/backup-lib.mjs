@@ -18,7 +18,9 @@ function header(name, size, type) {
   let prefix = "";
   let base = name;
   if (Buffer.byteLength(name) > 100) {
-    const cut = name.lastIndexOf("/", name.length - 1 - 0);
+    // Split at a slash before the base name (skipping a directory's trailing slash).
+    const cut = name.lastIndexOf("/", name.length - 2);
+    if (cut <= 0) throw new Error(`Path too long for the archive: ${name}`);
     prefix = name.slice(0, cut);
     base = name.slice(cut + 1);
     if (Buffer.byteLength(base) > 100 || Buffer.byteLength(prefix) > 155) throw new Error(`Path too long for the archive: ${name}`);
@@ -120,8 +122,10 @@ export function listBackups(backupDir) {
 
 /**
  * Restore a backup into the app's data folder. The app must be stopped. The
- * current database and uploads are kept next to the originals (*.before-restore)
- * so a restore can itself be undone.
+ * current database and uploads are first saved as a backup of their own,
+ * `before-restore-<time>` next to the backup being restored, so a restore can
+ * itself be undone (restore that folder). Folders are emptied and refilled
+ * rather than renamed, because in Docker they are volume mount points.
  */
 export function restoreBackup(backupDir, { dbFile, uploadsDir }, now = new Date()) {
   const src = path.join(backupDir, DB_FILE);
@@ -134,14 +138,26 @@ export function restoreBackup(backupDir, { dbFile, uploadsDir }, now = new Date(
     check.close();
   }
 
+  // Save the current data. The database files are copied as they are, with any
+  // -wal/-shm, so nothing is lost even if the app wasn't shut down cleanly.
   const stamp = now.toISOString().replace(/[:.]/g, "-");
+  const keepDir = path.join(path.dirname(path.resolve(backupDir)), `before-restore-${stamp}`);
+  fs.mkdirSync(keepDir, { recursive: true });
+  let dbBytes = 0;
+  for (const extra of ["", "-wal", "-shm"]) {
+    if (!fs.existsSync(`${dbFile}${extra}`)) continue;
+    fs.copyFileSync(`${dbFile}${extra}`, path.join(keepDir, `${DB_FILE}${extra}`));
+    if (!extra) dbBytes = fs.statSync(dbFile).size;
+  }
+  const uploads = writeTarGz(uploadsDir, path.join(keepDir, UPLOADS_FILE));
+  fs.writeFileSync(path.join(keepDir, MANIFEST_FILE), JSON.stringify({ createdAt: now.toISOString(), uploads, dbBytes, beforeRestore: true }, null, 2));
+
   fs.mkdirSync(path.dirname(dbFile), { recursive: true });
-  if (fs.existsSync(dbFile)) fs.renameSync(dbFile, `${dbFile}.before-restore-${stamp}`);
-  for (const extra of ["-wal", "-shm"]) fs.rmSync(`${dbFile}${extra}`, { force: true });
+  for (const extra of ["", "-wal", "-shm"]) fs.rmSync(`${dbFile}${extra}`, { force: true });
   fs.copyFileSync(src, dbFile);
 
-  if (fs.existsSync(uploadsDir)) fs.renameSync(uploadsDir, `${uploadsDir}.before-restore-${stamp}`);
   fs.mkdirSync(uploadsDir, { recursive: true });
+  for (const entry of fs.readdirSync(uploadsDir)) fs.rmSync(path.join(uploadsDir, entry), { recursive: true, force: true });
   const files = fs.existsSync(path.join(backupDir, UPLOADS_FILE)) ? extractTarGz(path.join(backupDir, UPLOADS_FILE), uploadsDir) : 0;
-  return { files, keptAs: `before-restore-${stamp}` };
+  return { files, keptAs: keepDir };
 }
