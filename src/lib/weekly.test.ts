@@ -31,6 +31,8 @@ describe("weeks", () => {
   it("start and end at Irish midnight, in winter and summer", () => {
     expect(weekBounds("2026-11-09")).toEqual({ start: new Date("2026-11-09T00:00:00Z"), end: new Date("2026-11-16T00:00:00Z") });
     expect(weekBounds("2026-06-15")).toEqual({ start: new Date("2026-06-14T23:00:00Z"), end: new Date("2026-06-21T23:00:00Z") });
+    // The week the clocks go forward (Sunday 29 March 2026).
+    expect(weekBounds("2026-03-23")).toEqual({ start: new Date("2026-03-23T00:00:00Z"), end: new Date("2026-03-29T23:00:00Z") });
     // The week the clocks go back (Sunday 25 October 2026).
     expect(weekBounds("2026-10-19")).toEqual({ start: new Date("2026-10-18T23:00:00Z"), end: new Date("2026-10-26T00:00:00Z") });
   });
@@ -99,7 +101,7 @@ describe("weekly summary (S33)", () => {
 describe("weak areas (S33)", () => {
   it("lists the lowest-scoring objectives of each topic's latest quiz", async () => {
     const { db, luca, take } = await setup();
-    // Objective 2 wrong, objective 3 half right (MC right, short answer wrong), objective 1 right.
+    // Objective 1 right; objectives 2 and 3 wrong.
     await take((o) => o === 0);
     const areas = weakAreas(db, luca.id);
     expect(areas.map((a) => [a.objective, a.percent])).toEqual([

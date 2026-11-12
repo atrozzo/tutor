@@ -117,7 +117,6 @@ async function Dashboard({
         <StudyChart weeks={weeks} />
       </div>
 
-
       {help.length > 0 && (
         <section
           aria-label="Needs help"
@@ -423,8 +422,9 @@ function WeakAreas({ areas }: { areas: WeakArea[] }) {
                     ({a.subjectName}: {a.topicTitle})
                   </span>
                 </span>
-                <Link href={`/admin/quizzes/${a.quizId}`} className="whitespace-nowrap tabular-nums underline" aria-label={`${a.percent}%, ${a.marks} of ${a.maxMarks} marks: open the quiz`}>
-                  {a.percent}% ({a.marks}/{a.maxMarks})
+                <Link href={`/admin/quizzes/${a.quizId}`} className="whitespace-nowrap tabular-nums underline">
+                  <span className="sr-only">Review the {a.topicTitle} quiz, {a.objective}: </span>
+                  {a.percent}% ({a.marks}/{a.maxMarks})<span className="sr-only"> marks</span>
                 </Link>
               </li>
             ))}
