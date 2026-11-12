@@ -230,6 +230,8 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - a bar chart of **study time per week** for the last 8 weeks, with a hidden table for screen readers
   - a **⚠ Needs help** box listing topics still below the pass mark after 2 or more quiz attempts
 - **Per subject**: a row with topics passed, a needs-help count and the last activity. It expands to a table of every published topic with status, best and latest score, attempts and last activity. Needs-help rows are highlighted.
+- **This week** (S33): time studied (and the change from the week before), topics passed, and quizzes marked with their average score. **‹ Previous week** goes back (`?week=YYYY-MM-DD`).
+- **Weak areas** (S33): the learning objectives with the lowest scores in each topic's *latest* marked quiz, so a topic improved by a retake drops off. Each links to the quiz.
 - **Study time** is worked out from activity (`src/lib/dashboard.ts`): messages and quiz answers.
   - The time between two actions counts unless it's a break of more than 5 minutes; the last action before a break counts as 1 minute.
   - Weeks run Monday to Sunday, Irish time.

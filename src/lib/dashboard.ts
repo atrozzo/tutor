@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, isNull } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { chatMessages, quizAnswers, quizzes, subjects, topicProgress, topics } from "@/db/schema";
+import { chatMessages, quizAnswers, quizQuestions, quizzes, subjects, topicProgress, topics } from "@/db/schema";
 import type { PathStatus } from "@/lib/progress";
 
 /**
@@ -196,4 +196,148 @@ export function formatMinutes(minutes: number): string {
   const m = minutes % 60;
   if (h === 0) return `${m} min`;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+// ---------------------------------------------------------------- weekly summary (S33)
+
+const DAY_MS = 86_400_000;
+
+/** The week (Monday, Irish time) `week` names (YYYY-MM-DD), or the current week; never in the future. */
+export function resolveWeek(week: string | undefined, now: Date): string {
+  const current = weekOf(now);
+  if (!week || !/^\d{4}-\d{2}-\d{2}$/.test(week) || Number.isNaN(Date.parse(`${week}T12:00:00Z`))) return current;
+  const monday = weekOf(new Date(`${week}T12:00:00Z`));
+  return monday > current ? current : monday;
+}
+
+/** The moments a Monday-to-Sunday Irish week starts and ends (end exclusive). */
+export function weekBounds(week: string): { start: Date; end: Date } {
+  // Irish midnight: 00:00 GMT in winter, 23:00 UTC the day before in summer.
+  const at = (day: string) => {
+    for (const offset of [0, 1]) {
+      const d = new Date(Date.parse(`${day}T00:00:00Z`) - offset * 3_600_000);
+      if (weekOf(d) === weekOf(new Date(`${day}T12:00:00Z`)) && weekOf(new Date(d.getTime() - 1)) !== weekOf(d)) return d;
+    }
+    return new Date(`${day}T00:00:00Z`);
+  };
+  const next = new Date(Date.parse(`${week}T12:00:00Z`) + 7 * DAY_MS).toISOString().slice(0, 10);
+  return { start: at(week), end: at(next) };
+}
+
+export type WeeklySummary = {
+  week: string;
+  minutes: number;
+  previousMinutes: number;
+  topicsPassed: { title: string; subjectName: string }[];
+  quizzesMarked: number;
+  averageScore: number | null;
+};
+
+/** One child's week: time studied (and the week before), topics passed, quizzes marked and their average. */
+export function weeklySummary(db: Db, studentId: number, week: string): WeeklySummary {
+  const { start, end } = weekBounds(week);
+  const previous = new Date(Date.parse(`${week}T12:00:00Z`) - 7 * DAY_MS).toISOString().slice(0, 10);
+  const times = activityTimes(db, studentId, new Date(weekBounds(previous).start.getTime()));
+  // The two weeks up to and including this one (the last moment of the week, not the next Monday).
+  const byWeek = new Map(studyTimeByWeek(times.filter((t) => t < end), new Date(end.getTime() - 1), 2).map((w) => [w.week, w.minutes]));
+
+  const passed = db
+    .select({ title: topics.title, subjectName: subjects.name, passedAt: topicProgress.passedAt })
+    .from(topicProgress)
+    .innerJoin(topics, eq(topics.id, topicProgress.topicId))
+    .innerJoin(subjects, eq(subjects.id, topics.subjectId))
+    .where(and(eq(topicProgress.studentId, studentId), gte(topicProgress.passedAt, start)))
+    .all()
+    .filter((r) => r.passedAt! < end)
+    .map(({ title, subjectName }) => ({ title, subjectName }));
+
+  const marked = db
+    .select({ percent: quizzes.percent, gradedAt: quizzes.gradedAt })
+    .from(quizzes)
+    .where(and(eq(quizzes.studentId, studentId), eq(quizzes.status, "graded"), gte(quizzes.gradedAt, start)))
+    .all()
+    .filter((q) => q.gradedAt! < end && q.percent !== null);
+  const averageScore = marked.length ? Math.round(marked.reduce((s, q) => s + q.percent!, 0) / marked.length) : null;
+
+  return {
+    week,
+    minutes: byWeek.get(week) ?? 0,
+    previousMinutes: byWeek.get(previous) ?? 0,
+    topicsPassed: passed,
+    quizzesMarked: marked.length,
+    averageScore,
+  };
+}
+
+export type WeakArea = {
+  topicId: number;
+  topicTitle: string;
+  subjectName: string;
+  objective: string;
+  percent: number;
+  marks: number;
+  maxMarks: number;
+  quizId: number;
+};
+
+/**
+ * The objectives a child scored lowest on (S33), from each topic's latest marked
+ * quiz, so a topic improved by a retake drops off. Only objectives below full
+ * marks, lowest first.
+ */
+export function weakAreas(db: Db, studentId: number, limit = 5): WeakArea[] {
+  const latest = new Map<number, number>();
+  for (const q of db
+    .select({ id: quizzes.id, topicId: quizzes.topicId })
+    .from(quizzes)
+    .innerJoin(topics, eq(topics.id, quizzes.topicId))
+    .innerJoin(subjects, eq(subjects.id, topics.subjectId))
+    .where(and(eq(quizzes.studentId, studentId), eq(quizzes.status, "graded"), isNull(subjects.archivedAt)))
+    .orderBy(asc(quizzes.attempt), asc(quizzes.id))
+    .all()) {
+    latest.set(q.topicId, q.id);
+  }
+  if (latest.size === 0) return [];
+
+  const rows = db
+    .select({
+      quizId: quizQuestions.quizId,
+      objectiveIndex: quizQuestions.objectiveIndex,
+      maxMarks: quizQuestions.maxMarks,
+      score: quizAnswers.score,
+      topicId: topics.id,
+      topicTitle: topics.title,
+      objectives: topics.objectives,
+      subjectName: subjects.name,
+    })
+    .from(quizQuestions)
+    .innerJoin(quizzes, eq(quizzes.id, quizQuestions.quizId))
+    .innerJoin(topics, eq(topics.id, quizzes.topicId))
+    .innerJoin(subjects, eq(subjects.id, topics.subjectId))
+    .leftJoin(quizAnswers, eq(quizAnswers.questionId, quizQuestions.id))
+    .where(inArray(quizQuestions.quizId, [...latest.values()]))
+    .all();
+
+  const byObjective = new Map<string, WeakArea>();
+  for (const r of rows) {
+    const key = `${r.topicId}:${r.objectiveIndex}`;
+    const area = byObjective.get(key) ?? {
+      topicId: r.topicId,
+      topicTitle: r.topicTitle,
+      subjectName: r.subjectName,
+      objective: r.objectives[r.objectiveIndex] ?? `Objective ${r.objectiveIndex + 1}`,
+      percent: 0,
+      marks: 0,
+      maxMarks: 0,
+      quizId: r.quizId,
+    };
+    area.marks += r.score ?? 0;
+    area.maxMarks += r.maxMarks;
+    byObjective.set(key, area);
+  }
+  return [...byObjective.values()]
+    .map((a) => ({ ...a, percent: a.maxMarks ? Math.round((a.marks / a.maxMarks) * 100) : 0 }))
+    .filter((a) => a.marks < a.maxMarks)
+    .sort((a, b) => a.percent - b.percent || a.subjectName.localeCompare(b.subjectName))
+    .slice(0, limit);
 }

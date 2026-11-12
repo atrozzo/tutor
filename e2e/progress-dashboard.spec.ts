@@ -147,3 +147,21 @@ test("the parent can switch between children; students can't open the dashboard"
   await page.goto(`/admin/progress/${lucaId}`);
   await expect(page).not.toHaveURL(/\/admin\/progress/);
 });
+
+test("the weekly summary and weak areas are shown, with earlier weeks one click away", async ({ page }) => {
+  await signIn(page, PARENT.name, PARENT.password);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto(`/admin/progress/${lucaId}`);
+  const week = page.getByRole("region", { name: /^This week/ });
+  await expect(week).toContainText("Time studied");
+  await expect(week).toContainText("Topics passed");
+  await expect(week).toContainText("Average quiz score");
+  await expect(week).toContainText(/\d+ (quiz|quizzes) marked/);
+  await expect(page.getByRole("region", { name: "Weak areas" })).toBeVisible();
+
+  await week.getByRole("link", { name: "‹ Previous week" }).click();
+  await expect(page).toHaveURL(/\?week=\d{4}-\d{2}-\d{2}$/);
+  const earlier = page.getByRole("region", { name: /^Week \(from Monday/ });
+  await expect(earlier).toContainText("Time studied");
+  await expect(earlier.getByRole("link", { name: "Next week ›" })).toBeVisible();
+});
