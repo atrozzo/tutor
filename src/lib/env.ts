@@ -12,6 +12,8 @@ const EnvSchema = z.object({
   TUTOR_MODEL: z.string().default("claude-sonnet-5-5"),
   GUARD_MODEL: z.string().default("claude-haiku-5-5"),
   MONTHLY_COST_CAP_EUR: z.coerce.number().positive().default(40),
+  /** Dollars to euro for AI costs (prices are in USD). */
+  USD_EUR_RATE: z.coerce.number().positive().default(0.92),
   PASS_MARK: z.coerce.number().int().min(1).max(100).default(70),
 });
 

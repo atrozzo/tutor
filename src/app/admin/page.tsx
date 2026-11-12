@@ -8,7 +8,9 @@ import { listLoginProfiles } from "@/lib/auth/accounts";
 import { requireUser } from "@/lib/auth/dal";
 import { documentCounts } from "@/lib/documents";
 import { listSubjectsForParent } from "@/lib/subjects";
+import { BudgetBanner } from "@/components/budget";
 import { WellbeingAlerts } from "@/components/flags";
+import { budgetStatus } from "@/lib/ai/budget";
 import { unacknowledgedWellbeing } from "@/lib/flags";
 import { AddSubjectForm } from "./AddSubjectForm";
 import { ArchiveButton } from "./ArchiveButton";
@@ -38,10 +40,16 @@ async function AdminHome() {
         <LogoutButton />
       </div>
 
+      <BudgetBanner status={budgetStatus(db())} />
       <WellbeingAlerts flags={unacknowledgedWellbeing(db())} />
-      <Link href="/admin/flags" className="inline-block underline">
-        Flagged messages →
-      </Link>
+      <nav aria-label="Parent tools" className="flex flex-wrap gap-x-6 gap-y-2">
+        <Link href="/admin/flags" className="underline">
+          Flagged messages →
+        </Link>
+        <Link href="/admin/usage" className="underline">
+          AI usage and cap →
+        </Link>
+      </nav>
 
       {students.map((student) => {
         const all = listSubjectsForParent(db(), student.id);

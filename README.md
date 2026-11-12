@@ -256,6 +256,24 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - **Filters**: by child and by type (with counts). They live in the address (`?child=…&type=wellbeing`), so a filtered view can be bookmarked.
 - Seen flags stay in the log (`chat_messages.acknowledged_at`, migration 0018). Students can't open the page.
 
+## AI usage and the monthly cap
+
+- **Every Claude call is logged** with its model, tokens (input, output, cache read and write), cost in euro, feature and child (`ai_usage`; `cost_eur` added in migration 0019, which also fills in the cost of earlier calls).
+- **Cost** comes from a price table in US dollars per million tokens (`src/lib/ai/pricing.ts`), converted with `USD_EUR_RATE` (default 0.92).
+
+  | Model | Input | Output | Cache read | Cache write |
+  |---|---|---|---|---|
+  | `claude-sonnet-5-5` | $2 | $10 | $0.10 | $2.50 |
+  | `claude-haiku-5-5` | $0.10 | $0.50 | $0.01 | $0.125 |
+  | `claude-opus-5-5` | $4 | $20 | $0.20 | $5 |
+
+  Dated model ids match their base id. Unknown models are costed at the highest price. Override the table with `MODEL_PRICES_JSON`.
+- **AI usage and cap →** in the parent area shows this month's spend (Irish calendar month) against the cap, per child (plus "Parent tasks" such as topic planning) and per feature, and how costs are worked out.
+- **The cap** is `MONTHLY_COST_CAP_EUR` (default €40) until you change it on that page (€1–€1000, stored in `app_settings`).
+  - **At 80%** a warning appears at the top of the parent area.
+  - **At 100%** every AI call stops before it's made (`getAnthropic()` checks the budget), and the children see a friendly message ("The tutor has used this month's AI allowance…").
+  - It resets on the 1st of the month, or as soon as you raise the cap.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):
@@ -265,7 +283,9 @@ All settings are environment variables (see `.env.example`):
 | `ANTHROPIC_API_KEY` | — | Claude API key (needed once AI features land) |
 | `TUTOR_MODEL` | `claude-sonnet-5-5` | Model for tutoring, quizzes, grading |
 | `GUARD_MODEL` | `claude-haiku-5-5` | Model for the on-topic check |
-| `MONTHLY_COST_CAP_EUR` | `40` | AI calls stop when monthly spend reaches this |
+| `MONTHLY_COST_CAP_EUR` | `40` | AI calls stop when monthly spend reaches this (the parent can change it under AI usage) |
+| `USD_EUR_RATE` | `0.92` | Dollars to euro for AI costs |
+| `MODEL_PRICES_JSON` | (built-in) | Override model prices (USD per million tokens) |
 | `PASS_MARK` | `70` | Quiz pass mark (%) |
 | `DATA_DIR` | `./data` (Docker: `/data`) | Where the database and uploads are stored |
 | `COOKIE_SECURE` | auto | Set `true` to always mark the session cookie `Secure` |

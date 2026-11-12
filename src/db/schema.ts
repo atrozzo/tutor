@@ -171,7 +171,7 @@ export const topics = sqliteTable(
 
 export type Topic = typeof topics.$inferSelect;
 
-/** One row per Claude API call: tokens used, for cost tracking (S27). */
+/** One row per Claude API call: model, tokens, cost, student and feature (S27). */
 export const aiUsage = sqliteTable("ai_usage", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   feature: text("feature").notNull(),
@@ -180,6 +180,8 @@ export const aiUsage = sqliteTable("ai_usage", {
   outputTokens: integer("output_tokens").notNull(),
   cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
   cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+  /** Cost of the call in euro, from the price table when it was made (S27). */
+  costEur: real("cost_eur").notNull().default(0),
   subjectId: integer("subject_id"),
   studentId: integer("student_id"),
   createdAt: integer("created_at", { mode: "timestamp" })

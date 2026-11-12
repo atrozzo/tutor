@@ -134,6 +134,13 @@
       "when": 1794485789444,
       "tag": "0018_flag_ack",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1794491043659,
+      "tag": "0019_usage_cost",
+      "breakpoints": true
     }
   ]
 }
