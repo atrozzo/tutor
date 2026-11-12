@@ -235,7 +235,17 @@ function SubjectTable({ subject: s }: { subject: DashboardSubject }) {
                       {t.latestScore !== null ? `${t.latestScore}%` : "—"}
                     </td>
                     <td className="py-1.5 pr-2 text-right tabular-nums">
-                      {t.attempts}
+                      {t.latestQuizId ? (
+                        <Link
+                          href={`/admin/quizzes/${t.latestQuizId}`}
+                          className="underline"
+                          aria-label={`Review ${t.title} quiz (${t.attempts} attempts)`}
+                        >
+                          {t.attempts}
+                        </Link>
+                      ) : (
+                        t.attempts
+                      )}
                     </td>
                     <td className="py-1.5 whitespace-nowrap">
                       {t.lastActivityAt ? formatDate(t.lastActivityAt) : "—"}

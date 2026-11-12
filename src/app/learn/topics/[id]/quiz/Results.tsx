@@ -152,6 +152,11 @@ export function Results({
                 )}
                 {!q.answer && q.options && <p className="text-sm italic opacity-70">Not answered</p>}
 
+                {q.parentNote && q.aiScore !== null && (
+                  <p role="note" aria-label="Changed by your parent" className="rounded-lg bg-blue-500/10 px-3 py-1.5 text-sm">
+                    Your parent changed this mark (it was {q.aiScore}): “{q.parentNote}”
+                  </p>
+                )}
                 {q.feedback && q.score !== null && (
                   <div role="note" aria-label="Feedback" className="text-sm">
                     <Markdown text={q.feedback} />

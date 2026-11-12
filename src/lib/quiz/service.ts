@@ -269,7 +269,7 @@ export function submitQuiz(db: Db, studentId: number, quizId: number, now: Date 
   });
 }
 
-function questionsWithAnswers(db: Db, quizId: number) {
+export function questionsWithAnswers(db: Db, quizId: number) {
   return db
     .select({ question: quizQuestions, answer: quizAnswers })
     .from(quizQuestions)
@@ -360,9 +360,14 @@ export function resetInterruptedGrading(db: Db): void {
 export type ResultQuestion = StudentQuestion & {
   correctOption: number | null;
   modelAnswer: string;
+  rubric: { criterion: string; marks: number }[];
   answer: StudentAnswer | null;
   score: number | null;
   feedback: string | null;
+  /** The AI's mark when the parent has changed it (S24), else null. */
+  aiScore: number | null;
+  /** The parent's note on their change (S24). */
+  parentNote: string | null;
 };
 
 export type QuizResults = {
@@ -385,7 +390,12 @@ export type QuizResults = {
  */
 export function quizResults(db: Db, studentId: number, topicId: number): QuizResults | undefined {
   const quiz = latestQuiz(db, studentId, topicId);
-  if (!quiz || (quiz.status !== "submitted" && quiz.status !== "graded")) return undefined;
+  return quiz ? resultsOf(db, quiz) : undefined;
+}
+
+/** Results of one submitted or marked quiz (any attempt), or undefined before submission. */
+export function resultsOf(db: Db, quiz: Quiz): QuizResults | undefined {
+  if (quiz.status !== "submitted" && quiz.status !== "graded") return undefined;
   const questions = questionsWithAnswers(db, quiz.id).map(({ question: q, answer: a }) => ({
     id: q.id,
     position: q.position,
@@ -395,9 +405,12 @@ export function quizResults(db: Db, studentId: number, topicId: number): QuizRes
     maxMarks: q.maxMarks,
     correctOption: q.correctOption,
     modelAnswer: q.modelAnswer,
+    rubric: q.rubric,
     answer: a && (a.selectedOption !== null || a.text) ? { selectedOption: a.selectedOption, text: a.text } : null,
     score: a?.score ?? null,
     feedback: a?.feedback ?? null,
+    aiScore: a?.aiScore ?? null,
+    parentNote: a?.parentNote ?? null,
   }));
   return {
     id: quiz.id,
@@ -439,6 +452,7 @@ export function reviewKickoff(results: QuizResults): string {
       q.options ? `Options: ${q.options.map((o, i) => `${letter(i)}. ${o}`).join(" | ")}` : "",
       `Student's answer: ${answer}`,
       q.feedback ? `Marker's feedback: ${q.feedback}` : "",
+      q.parentNote ? `Parent's note on the mark: ${q.parentNote}` : "",
       `Correct answer: ${key}`,
     ]
       .filter(Boolean)

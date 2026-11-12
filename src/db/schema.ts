@@ -363,6 +363,10 @@ export const quizAnswers = sqliteTable("quiz_answers", {
   score: integer("score"),
   /** One or two lines of feedback for the student (S17). */
   feedback: text("feedback"),
+  /** The mark the AI (or the multiple-choice check) gave, kept once the parent changes `score` (S24). */
+  aiScore: integer("ai_score"),
+  /** The parent's note on their latest change to this mark (S24), shown to the student. */
+  parentNote: text("parent_note"),
 });
 
 export type QuizAnswer = typeof quizAnswers.$inferSelect;
@@ -383,3 +387,28 @@ export const studentSettings = sqliteTable("student_settings", {
 });
 
 export type StudentSettings = typeof studentSettings.$inferSelect;
+
+/**
+ * Every change the parent made to a mark (S24): kept as a history and used as
+ * labelled examples for the grading evals (S26).
+ */
+export const gradeOverrides = sqliteTable(
+  "grade_overrides",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    quizId: integer("quiz_id")
+      .notNull()
+      .references(() => quizzes.id, { onDelete: "cascade" }),
+    questionId: integer("question_id")
+      .notNull()
+      .references(() => quizQuestions.id, { onDelete: "cascade" }),
+    aiScore: integer("ai_score").notNull(),
+    previousScore: integer("previous_score").notNull(),
+    newScore: integer("new_score").notNull(),
+    note: text("note").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [index("grade_overrides_question_idx").on(t.questionId, t.id)],
+);
+
+export type GradeOverride = typeof gradeOverrides.$inferSelect;
