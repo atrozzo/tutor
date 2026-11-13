@@ -36,13 +36,13 @@ test("the parent adds subjects for each student, with validation", async ({ page
   await luca.getByText(`Add a subject for ${LUCA.name}`).click();
   await luca.getByRole("button", { name: "Add subject" }).click();
   await expect(luca.getByText("Enter a subject name")).toBeVisible();
-  await expect(luca.getByText("Choose a level")).toBeVisible();
+  await expect(luca.getByText("Choose a tier")).toBeVisible();
 
-  await addSubject(page, LUCA.name, { name: "Maths", cycle: "Junior Cycle", level: "Higher", notes: "Exam in June" });
-  await addSubject(page, LUCA.name, { name: "Geography", cycle: "Junior Cycle", level: "Common" });
-  await addSubject(page, SOFIA.name, { name: "Biology", cycle: "Leaving Cert", level: "Higher" });
+  await addSubject(page, LUCA.name, { name: "Maths", cycle: "Key Stage 3", level: "Higher", notes: "Exam in June" });
+  await addSubject(page, LUCA.name, { name: "Geography", cycle: "Key Stage 3", level: "Not tiered" });
+  await addSubject(page, SOFIA.name, { name: "Biology", cycle: "GCSE", level: "Higher" });
 
-  await expect(luca.getByRole("listitem").filter({ hasText: "Maths" })).toContainText("Junior Cycle · Higher");
+  await expect(luca.getByRole("listitem").filter({ hasText: "Maths" })).toContainText("Key Stage 3 · Higher");
   await expect(luca.getByText("Exam in June")).toBeVisible();
 });
 
@@ -55,13 +55,13 @@ test("the parent renames a subject and changes its level", async ({ page }) => {
   // Next keeps recently visited pages mounted but hidden, so scope to the edit form.
   const form = page.locator("form", { has: page.getByRole("button", { name: "Save changes" }) });
   await form.locator('[name="name"]').fill("Mathematics");
-  await form.locator('[name="level"]').selectOption("Ordinary");
+  await form.locator('[name="level"]').selectOption("Foundation");
   await form.getByRole("button", { name: "Save changes" }).click();
 
   await expect(page).toHaveURL(/\/admin$/);
   const luca = studentSection(page, LUCA.name);
   await expect(luca.getByText("Mathematics", { exact: true })).toBeVisible();
-  await expect(luca.getByText("Junior Cycle · Ordinary")).toBeVisible();
+  await expect(luca.getByText("Key Stage 3 · Foundation")).toBeVisible();
 });
 
 test("the parent archives a subject", async ({ page }) => {

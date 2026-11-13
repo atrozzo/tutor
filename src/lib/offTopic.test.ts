@@ -68,8 +68,8 @@ describe("flagged-message log", () => {
         { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
       ],
     });
-    const science = createSubject(db, luca.id, { name: "Science", cycle: "Junior Cycle", level: "Higher", notes: null });
-    const biology = createSubject(db, sofia.id, { name: "Biology", cycle: "Leaving Cert", level: "Higher", notes: null });
+    const science = createSubject(db, luca.id, { name: "Science", cycle: "Key Stage 3", level: "Higher", notes: null });
+    const biology = createSubject(db, sofia.id, { name: "Biology", cycle: "GCSE", level: "Higher", notes: null });
     const leaves = addTopic(db, science.id, { title: "Leaves", objectives: ["x"] });
     const cells = addTopic(db, biology.id, { title: "Cells", objectives: ["y"] });
     publishTopics(db, science.id);

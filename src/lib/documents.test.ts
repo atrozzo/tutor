@@ -41,7 +41,7 @@ async function subjectFixture() {
       { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
     ],
   });
-  const subject = createSubject(db, luca.id, { name: "Maths", cycle: "Junior Cycle", level: "Higher", notes: null });
+  const subject = createSubject(db, luca.id, { name: "Maths", cycle: "Key Stage 3", level: "Higher", notes: null });
   return { db, subject, uploadsDir: tmpUploads() };
 }
 

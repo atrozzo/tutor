@@ -32,7 +32,7 @@ export function SubjectFields({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1">
-          <span className="text-sm font-medium">Cycle</span>
+          <span className="text-sm font-medium">Stage</span>
           <select name="cycle" defaultValue={defaults.cycle ?? ""} className={inputClass}>
             <option value="" disabled>
               Choose…
@@ -44,7 +44,7 @@ export function SubjectFields({
           <FieldError message={errors.cycle} />
         </label>
         <label className="block space-y-1">
-          <span className="text-sm font-medium">Level</span>
+          <span className="text-sm font-medium">Tier</span>
           <select name="level" defaultValue={defaults.level ?? ""} className={inputClass}>
             <option value="" disabled>
               Choose…

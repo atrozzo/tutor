@@ -37,7 +37,7 @@ async function setup() {
       { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
     ],
   });
-  const subject = createSubject(db, luca.id, { name: "Science", cycle: "Junior Cycle", level: "Higher", notes: "Exam in June" });
+  const subject = createSubject(db, luca.id, { name: "Science", cycle: "Key Stage 3", level: "Higher", notes: "Exam in June" });
   const topic = addTopic(db, subject.id, { title: "Energy", objectives: ["Define kinetic energy", "Use E = ½mv²"] });
   publishTopics(db, subject.id);
   return { db, luca, sofia, subject, topic };
@@ -168,7 +168,7 @@ describe("lesson flow (S09)", () => {
       QUIZ_READY_MARKER,
       "That isn't in your course material for this topic",
       "Don't invent facts",
-      "at the level of the student's year, cycle and subject level",
+      "at the level of the student's year, stage (Key Stage 3 or GCSE) and GCSE tier",
     ]) {
       expect(TUTOR_RULES).toContain(phrase);
     }

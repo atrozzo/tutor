@@ -8,9 +8,12 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const SECRET_KINDS = ["password", "pin"] as const;
 export type SecretKind = (typeof SECRET_KINDS)[number];
 
-/** Irish exam cycles and subject levels. */
-export const SUBJECT_CYCLES = ["Junior Cycle", "Leaving Cert"] as const;
-export const SUBJECT_LEVELS = ["Higher", "Ordinary", "Common", "Foundation"] as const;
+/**
+ * UK stages and GCSE tiers: Key Stage 3 is Years 7–9, GCSE is Years 10–11.
+ * "Not tiered" is for Key Stage 3 and GCSE subjects that have one paper for everyone.
+ */
+export const SUBJECT_CYCLES = ["Key Stage 3", "GCSE"] as const;
+export const SUBJECT_LEVELS = ["Foundation", "Higher", "Not tiered"] as const;
 export type SubjectCycle = (typeof SUBJECT_CYCLES)[number];
 export type SubjectLevel = (typeof SUBJECT_LEVELS)[number];
 

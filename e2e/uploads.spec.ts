@@ -15,8 +15,8 @@ test.beforeAll(async ({ browser }) => {
   const section = page.getByRole("region", { name: LUCA.name });
   await section.getByText(`Add a subject for ${LUCA.name}`).click();
   await section.locator('[name="name"]').fill("History");
-  await section.locator('[name="cycle"]').selectOption("Junior Cycle");
-  await section.locator('[name="level"]').selectOption("Common");
+  await section.locator('[name="cycle"]').selectOption("Key Stage 3");
+  await section.locator('[name="level"]').selectOption("Not tiered");
   await section.getByRole("button", { name: "Add subject" }).click();
   await section.getByRole("link", { name: "Edit History" }).click();
   await expect(page).toHaveURL(/\/admin\/subjects\/\d+$/);
@@ -82,7 +82,7 @@ test("the parent deletes a file", async ({ page }) => {
 
   await page.goto("/admin");
   const history = page.getByRole("region", { name: LUCA.name }).getByRole("listitem").filter({ hasText: "History" });
-  await expect(history).toContainText("Junior Cycle · Common · 2 files");
+  await expect(history).toContainText("Key Stage 3 · Not tiered · 2 files");
 });
 
 test("students and signed-out visitors can't upload", async ({ page, request }) => {

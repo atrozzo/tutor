@@ -45,7 +45,7 @@ async function setup() {
       { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
     ],
   });
-  const subject = createSubject(db, luca.id, { name: "Science", cycle: "Junior Cycle", level: "Higher", notes: null });
+  const subject = createSubject(db, luca.id, { name: "Science", cycle: "Key Stage 3", level: "Higher", notes: null });
   const topic = addTopic(db, subject.id, { title: "Cells", objectives: ["Explain what a cell is", "Name the parts of a cell"] });
   publishTopics(db, subject.id);
   const input = { studentId: luca.id, topicId: topic.id, topicTitle: "Cells", objectives: topic.objectives };
@@ -176,7 +176,7 @@ describe("migration 0009", () => {
       runMigrations(db, partial);
       const sql = db.$client;
       sql.prepare("insert into users (role, display_name, secret_kind, secret_hash) values ('student','Luca','pin','x')").run();
-      sql.prepare("insert into subjects (student_id, name, cycle, level) values (1,'S','Junior Cycle','Higher')").run();
+      sql.prepare("insert into subjects (student_id, name, cycle, level) values (1,'S','Key Stage 3','Higher')").run();
       sql.prepare("insert into topics (subject_id, position, title, objectives, source_refs, source_text, status) values (1,1,'T','[]','[]','','published'), (1,2,'U','[]','[]','','published')").run();
       const ins = sql.prepare("insert into chat_messages (student_id, topic_id, role, content) values (1, ?, ?, ?)");
       ins.run(1, "user", "a");

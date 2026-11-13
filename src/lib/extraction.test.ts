@@ -35,7 +35,7 @@ async function setup() {
       { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
     ],
   });
-  const subject = createSubject(db, luca.id, { name: "History", cycle: "Junior Cycle", level: "Common", notes: null });
+  const subject = createSubject(db, luca.id, { name: "History", cycle: "Key Stage 3", level: "Not tiered", notes: null });
   const uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "tutor-extract-"));
   dirs.push(uploadsDir);
   const upload = (fileName: string, data: Buffer) =>

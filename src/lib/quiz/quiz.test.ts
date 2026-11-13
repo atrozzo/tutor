@@ -93,7 +93,7 @@ describe("the quiz request", () => {
     studentName: "Luca",
     schoolYear: "Year 9",
     subjectName: "Science",
-    cycle: "Junior Cycle",
+    cycle: "Key Stage 3",
     level: "Higher",
     parentNotes: "private note",
     topicTitle: "Leaves",
@@ -146,7 +146,7 @@ async function setup() {
       { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
     ],
   });
-  const subject = createSubject(db, luca.id, { name: "Science", cycle: "Junior Cycle", level: "Higher", notes: null });
+  const subject = createSubject(db, luca.id, { name: "Science", cycle: "Key Stage 3", level: "Higher", notes: null });
   const topic = addTopic(db, subject.id, { title: "Leaves", objectives: OBJECTIVES });
   publishTopics(db, subject.id);
   return { db, luca, sofia, topic, deps: { client: () => client, model: "claude-sonnet-5-5" } };

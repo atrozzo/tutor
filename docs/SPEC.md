@@ -210,7 +210,7 @@ _Notes:_ First-run setup page creates the parent account and the 2 student accou
 
 *E2 Curriculum & Content · MVP · area: Content*
 
-As a parent I want to create subjects for each child (e.g. Maths Higher Level, Junior Cycle) so that material and progress are organised per subject.
+As a parent I want to create subjects for each child (e.g. Maths, GCSE, Higher tier) so that material and progress are organised per subject.
 
 **Acceptance criteria**
 

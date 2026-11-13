@@ -25,7 +25,7 @@ const CTX: TutorContext = {
   studentName: "Luca",
   schoolYear: "Year 9",
   subjectName: "Science",
-  cycle: "Junior Cycle",
+  cycle: "Key Stage 3",
   level: "Higher",
   parentNotes: null,
   topicTitle: "Leaves",

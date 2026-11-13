@@ -28,9 +28,9 @@ async function setup() {
       { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
     ],
   });
-  const maths = createSubject(db, luca.id, { name: "Maths", cycle: "Junior Cycle", level: "Higher", notes: null });
-  const history = createSubject(db, luca.id, { name: "History", cycle: "Junior Cycle", level: "Common", notes: null });
-  const biology = createSubject(db, sofia.id, { name: "Biology", cycle: "Leaving Cert", level: "Higher", notes: null });
+  const maths = createSubject(db, luca.id, { name: "Maths", cycle: "Key Stage 3", level: "Higher", notes: null });
+  const history = createSubject(db, luca.id, { name: "History", cycle: "Key Stage 3", level: "Not tiered", notes: null });
+  const biology = createSubject(db, sofia.id, { name: "Biology", cycle: "GCSE", level: "Higher", notes: null });
   const add = (subjectId: number, title: string) => addTopic(db, subjectId, { title, objectives: [`Learn ${title}`] });
   const [fractions, algebra, geometry] = ["Fractions", "Algebra", "Geometry"].map((n) => add(maths.id, n));
   const normans = add(history.id, "Normans");

@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
+import { eq, sql } from "drizzle-orm";
+import { subjects, users } from "@/db/schema";
 import { describe, expect, it } from "vitest";
 import { testDb } from "@/test/db";
 import { createInitialAccounts } from "./auth/accounts";
@@ -24,13 +28,13 @@ async function family() {
   return { db, parent, luca, sofia };
 }
 
-const MATHS: SubjectInput = { name: "Maths", cycle: "Junior Cycle", level: "Higher", notes: null };
-const IRISH: SubjectInput = { name: "Irish", cycle: "Leaving Cert", level: "Ordinary", notes: "Oral exam in April" };
+const MATHS: SubjectInput = { name: "Maths", cycle: "Key Stage 3", level: "Higher", notes: null };
+const IRISH: SubjectInput = { name: "Irish", cycle: "GCSE", level: "Foundation", notes: "Oral exam in April" };
 
 describe("subject validation", () => {
   it("accepts a valid subject and turns empty notes into null", () => {
-    const r = SubjectInputSchema.parse({ name: " Maths ", cycle: "Leaving Cert", level: "Higher", notes: "  " });
-    expect(r).toEqual({ name: "Maths", cycle: "Leaving Cert", level: "Higher", notes: null });
+    const r = SubjectInputSchema.parse({ name: " Maths ", cycle: "GCSE", level: "Higher", notes: "  " });
+    expect(r).toEqual({ name: "Maths", cycle: "GCSE", level: "Higher", notes: null });
   });
 
   it("requires a name, a known cycle and a known level", () => {
@@ -66,8 +70,8 @@ describe("parent subject management", () => {
   it("renames and updates level and notes", async () => {
     const { db, luca } = await family();
     const s = createSubject(db, luca.id, MATHS);
-    const updated = updateSubject(db, s.id, { name: "Mathematics", cycle: "Leaving Cert", level: "Ordinary", notes: "Paper 2 focus" });
-    expect(updated).toMatchObject({ name: "Mathematics", cycle: "Leaving Cert", level: "Ordinary", notes: "Paper 2 focus" });
+    const updated = updateSubject(db, s.id, { name: "Mathematics", cycle: "GCSE", level: "Foundation", notes: "Paper 2 focus" });
+    expect(updated).toMatchObject({ name: "Mathematics", cycle: "GCSE", level: "Foundation", notes: "Paper 2 focus" });
   });
 
   it("won't rename onto another active subject's name", async () => {
@@ -111,9 +115,33 @@ describe("what a student sees", () => {
     setSubjectArchived(db, lucaIrish.id, true);
 
     const lucas = listActiveSubjectsForStudent(db, luca.id);
-    expect(lucas).toEqual([{ id: expect.any(Number), name: "Maths", cycle: "Junior Cycle", level: "Higher" }]);
+    expect(lucas).toEqual([{ id: expect.any(Number), name: "Maths", cycle: "Key Stage 3", level: "Higher" }]);
 
     const sofias = listActiveSubjectsForStudent(db, sofia.id);
     expect(sofias.map((s) => s.name)).toEqual(["Biology"]);
+  });
+});
+
+describe("UK curriculum migration (0023)", () => {
+  it("turns Irish cycles, levels and school years into Key Stage 3 / GCSE, tiers and Year 7–11", async () => {
+    const db = testDb();
+    const [, luca] = await createInitialAccounts(db, {
+      parent: { displayName: "Angelo", password: "parent-pass-1", confirmPassword: "parent-pass-1" },
+      students: [{ displayName: "Luca", schoolYear: "Year 9", secretKind: "pin", secret: "1234" }],
+    });
+    const maths = createSubject(db, luca.id, { name: "Maths", cycle: "GCSE", level: "Higher", notes: null });
+    const irish = createSubject(db, luca.id, { name: "History", cycle: "GCSE", level: "Higher", notes: null });
+    // Data written before the switch (SQLite doesn't enforce the enum).
+    db.run(sql`update subjects set cycle = 'Junior Cycle', level = 'Ordinary' where id = ${maths.id}`);
+    db.run(sql`update subjects set cycle = 'Leaving Cert', level = 'Higher' where id = ${irish.id}`);
+    db.run(sql`update users set school_year = '6th Year' where id = ${luca.id}`);
+
+    const migration = fs.readFileSync(path.resolve("drizzle/0023_uk_curriculum.sql"), "utf8");
+    for (const statement of migration.split("--> statement-breakpoint")) db.run(sql.raw(statement));
+
+    const rows = db.select({ id: subjects.id, cycle: subjects.cycle, level: subjects.level }).from(subjects).all();
+    expect(rows.find((r) => r.id === maths.id)).toMatchObject({ cycle: "Key Stage 3", level: "Not tiered" });
+    expect(rows.find((r) => r.id === irish.id)).toMatchObject({ cycle: "GCSE", level: "Higher" });
+    expect(db.select({ year: users.schoolYear }).from(users).where(eq(users.id, luca.id)).get()?.year).toBe("Year 11");
   });
 });
