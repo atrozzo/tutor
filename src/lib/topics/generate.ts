@@ -23,7 +23,7 @@ export type TopicPlan = z.infer<typeof TopicPlanSchema>;
 export const MAX_OBJECTIVES = 6;
 export const MIN_OBJECTIVES = 2;
 
-const SYSTEM_PROMPT = `You plan study topics for a secondary-school student in Ireland, working from the program material their parent uploaded.
+const SYSTEM_PROMPT = `You plan study topics for a secondary-school student in the UK (Key Stage 3 or GCSE), working from the program material their parent uploaded.
 
 Split the material into an ordered list of topics. Each topic is one study section that ends with a short quiz, so it should be a coherent unit a student can learn in one to three sessions of about 30 minutes.
 

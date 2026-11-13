@@ -69,9 +69,9 @@ describe("the dashboard for one child", () => {
         { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
       ],
     });
-    const science = createSubject(db, luca.id, { name: "Science", cycle: "Junior Cycle", level: "Higher", notes: null });
-    const maths = createSubject(db, luca.id, { name: "Maths", cycle: "Junior Cycle", level: "Higher", notes: null });
-    const old = createSubject(db, luca.id, { name: "Art", cycle: "Junior Cycle", level: "Common", notes: null });
+    const science = createSubject(db, luca.id, { name: "Science", cycle: "Key Stage 3", level: "Higher", notes: null });
+    const maths = createSubject(db, luca.id, { name: "Maths", cycle: "Key Stage 3", level: "Higher", notes: null });
+    const old = createSubject(db, luca.id, { name: "Art", cycle: "Key Stage 3", level: "Not tiered", notes: null });
     const leaves = addTopic(db, science.id, { title: "Leaves", objectives: ["x"] });
     const cells = addTopic(db, science.id, { title: "Cells", objectives: ["y"] });
     const roots = addTopic(db, science.id, { title: "Roots", objectives: ["z"] });
@@ -80,7 +80,7 @@ describe("the dashboard for one child", () => {
     publishTopics(db, old.id);
     addTopic(db, science.id, { title: "Draft topic", objectives: ["d"] }); // not published
     setSubjectArchived(db, old.id, true);
-    createSubject(db, sofia.id, { name: "Biology", cycle: "Leaving Cert", level: "Higher", notes: null });
+    createSubject(db, sofia.id, { name: "Biology", cycle: "GCSE", level: "Higher", notes: null });
 
     const day = new Date("2026-11-10T15:00:00Z");
     markQuizPending(db, luca.id, leaves.id, day);
@@ -117,7 +117,7 @@ describe("the dashboard for one child", () => {
         { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
       ],
     });
-    const science = createSubject(db, luca.id, { name: "Science", cycle: "Junior Cycle", level: "Higher", notes: null });
+    const science = createSubject(db, luca.id, { name: "Science", cycle: "Key Stage 3", level: "Higher", notes: null });
     const leaves = addTopic(db, science.id, { title: "Leaves", objectives: ["x"] });
     publishTopics(db, science.id);
     appendMessage(db, luca.id, leaves.id, "user", "one");

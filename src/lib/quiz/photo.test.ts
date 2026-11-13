@@ -38,7 +38,7 @@ async function openQuiz() {
       { displayName: "Mia", schoolYear: "Year 7", secretKind: "pin", secret: "4321" },
     ],
   });
-  const subject = createSubject(db, luca.id, { name: "Maths", cycle: "Junior Cycle", level: "Higher", notes: null });
+  const subject = createSubject(db, luca.id, { name: "Maths", cycle: "Key Stage 3", level: "Higher", notes: null });
   const topic = addTopic(db, subject.id, { title: "Quadratics", objectives: ["Solve simple quadratics", "Factorise"] });
   publishTopics(db, subject.id);
   markQuizPending(db, luca.id, topic.id);

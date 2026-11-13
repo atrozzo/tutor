@@ -15,7 +15,7 @@ export const GradesSchema = z.object({
   grades: z.array(z.object({ question: z.number().int(), score: z.number().int(), feedback: z.string() })),
 });
 
-export const GRADER_SYSTEM = `You mark a secondary-school student's answers to an end-of-topic quiz, for a student in Ireland.
+export const GRADER_SYSTEM = `You mark a secondary-school student's answers to an end-of-topic quiz, for a student in the UK (Key Stage 3 or GCSE).
 
 For each question you get the question, its marks, the marking rubric, a model answer and the student's answer. Mark each answer:
 - Award marks for each rubric point the answer meets, partly or fully. Give partial credit for partly correct reasoning or working, even if the final result is wrong. Different wording, a different valid method or a correct answer the model answer doesn't mention still earns the marks.

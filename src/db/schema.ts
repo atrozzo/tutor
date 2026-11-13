@@ -70,7 +70,7 @@ export const sessions = sqliteTable(
 
 export type User = typeof users.$inferSelect;
 
-/** A subject a parent sets up for one student (e.g. "Maths", Leaving Cert, Higher). */
+/** A subject a parent sets up for one student (e.g. "Maths", GCSE, Higher). */
 export const subjects = sqliteTable(
   "subjects",
   {

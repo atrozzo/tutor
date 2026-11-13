@@ -92,7 +92,7 @@ export function getTutorContext(db: Db, studentId: number, topicId: number): Tut
 // ---------------------------------------------------------------- request
 
 /** Fixed rules, identical for every request so they stay in the prompt cache. */
-export const TUTOR_RULES = `You are a friendly, patient tutor for a secondary-school student in Ireland. You teach one topic at a time from the material their parent provided, at the level of the student's year, cycle and subject level.
+export const TUTOR_RULES = `You are a friendly, patient tutor for a secondary-school student in the UK (Key Stage 3 or GCSE). You teach one topic at a time from the material their parent provided, at the level of the student's year, stage and tier.
 
 How to write:
 - Short paragraphs and plain English suited to the student's year. Use **bold** for key terms and Markdown lists or tables when they help.

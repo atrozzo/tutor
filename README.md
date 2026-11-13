@@ -64,6 +64,12 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - **5 wrong tries** lock that account for 5 minutes, which protects short PINs from guessing.
 - Access is checked on the server for every page and action (`src/lib/auth/dal.ts`). Students can't open `/admin`, and the parent is sent from student pages back to `/admin`.
 
+## Subjects and school years
+
+- Students are in **Year 7 to Year 11** (UK). Each subject has a **stage** (Key Stage 3 or GCSE) and a **tier** (Foundation, Higher, or Not tiered for subjects with one paper).
+- The tutor, quiz writer, marker and topic planner are told the student is in the UK and work at that year, stage and tier.
+- Subjects and accounts created with the earlier Irish labels are converted on startup (migration 0023): Junior Cycle → Key Stage 3, Leaving Cert → GCSE, Ordinary/Common → Not tiered, 1st–6th Year → Year 7–11.
+
 ## Program material uploads
 
 - On a subject's page the parent uploads PDF, Word (`.docx`), `.txt` or `.md` files, **up to 50 MB each**, several at a time, with a progress bar.
@@ -122,7 +128,7 @@ npm run dev               # http://localhost:3000, data stored in ./data
 
 - **Starting a topic** opens the chat, and the tutor speaks first. The page sends `{ start: true }`, the server stores a **hidden kick-off turn** (`[Lesson start] …`; the history stays append-only and starts with the student, as the API requires), and the tutor replies with a short intro, the **numbered objectives**, and a first check question. It happens once per conversation (a second start gets a 409).
 - **The lesson rules** (`TUTOR_RULES` in `src/lib/chat.ts`):
-  - teach the objectives **in order** from the topic material, at the student's year, cycle and level
+  - teach the objectives **in order** from the topic material, at the student's year, stage (Key Stage 3 or GCSE) and tier
   - ask a **quick check question** after each chunk
   - **adapt**: move on when the answer is right, explain differently when it's wrong
   - answer the student's own questions at any time

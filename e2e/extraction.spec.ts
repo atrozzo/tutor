@@ -13,7 +13,7 @@ test.beforeAll(async ({ browser }) => {
   const section = page.getByRole("region", { name: SOFIA.name });
   await section.getByText(`Add a subject for ${SOFIA.name}`).click();
   await section.locator('[name="name"]').fill("Science");
-  await section.locator('[name="cycle"]').selectOption("Leaving Cert");
+  await section.locator('[name="cycle"]').selectOption("GCSE");
   await section.locator('[name="level"]').selectOption("Higher");
   await section.getByRole("button", { name: "Add subject" }).click();
   await section.getByRole("link", { name: "Edit Science" }).click();

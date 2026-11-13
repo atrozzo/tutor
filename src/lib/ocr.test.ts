@@ -39,7 +39,7 @@ async function setup() {
     parent: { displayName: "Angelo", password: "parent-pass-1", confirmPassword: "parent-pass-1" },
     students: [{ displayName: "Luca", schoolYear: "Year 9", secretKind: "pin", secret: "1234" }],
   });
-  const subject = createSubject(db, luca.id, { name: "Maths", cycle: "Junior Cycle", level: "Higher", notes: null });
+  const subject = createSubject(db, luca.id, { name: "Maths", cycle: "Key Stage 3", level: "Higher", notes: null });
   const uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "tutor-ocr-"));
   dirs.push(uploadsDir);
   const deps = { client: () => client, model: "claude-sonnet-5-5" };

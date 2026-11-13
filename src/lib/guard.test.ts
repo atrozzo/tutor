@@ -25,7 +25,7 @@ const CTX: TutorContext = {
   studentName: "Luca",
   schoolYear: "Year 9",
   subjectName: "Science",
-  cycle: "Junior Cycle",
+  cycle: "Key Stage 3",
   level: "Higher",
   parentNotes: "secret parent note",
   topicTitle: "Photosynthesis",
@@ -57,7 +57,7 @@ describe("the checker's instructions", () => {
 describe("guard context", () => {
   it("includes subject, level, topic, objectives, recent messages and the message, but not the material or parent notes", () => {
     const content = guardUserContent(CTX, "Tutor: What do plants need?", "sunlight?");
-    expect(content).toContain("<subject>Science · Junior Cycle · Higher</subject>");
+    expect(content).toContain("<subject>Science · Key Stage 3 · Higher</subject>");
     expect(content).toContain("<topic>Photosynthesis</topic>");
     expect(content).toContain("- Write the word equation");
     expect(content).toContain("<recent_conversation>\nTutor: What do plants need?\n</recent_conversation>");
@@ -120,7 +120,7 @@ describe("recordVerdict", () => {
     const db = testDb();
     db.$client.exec(
       "insert into users (role, display_name, secret_kind, secret_hash) values ('student','L','pin','x');" +
-        "insert into subjects (student_id, name, cycle, level) values (1,'S','Junior Cycle','Higher');" +
+        "insert into subjects (student_id, name, cycle, level) values (1,'S','Key Stage 3','Higher');" +
         "insert into topics (subject_id, position, title, objectives, source_refs, source_text, status) values (1,1,'T','[]','[]','','published');" +
         "insert into chat_messages (student_id, topic_id, role, content) values (1,1,'user','hi'), (1,1,'user','help');",
     );

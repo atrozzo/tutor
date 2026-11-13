@@ -5,8 +5,8 @@ import { SUBJECT_CYCLES, SUBJECT_LEVELS, subjects, users, type Subject } from "@
 
 export const SubjectInputSchema = z.object({
   name: z.string().trim().min(1, "Enter a subject name").max(60, "Use 60 characters or fewer"),
-  cycle: z.enum(SUBJECT_CYCLES, { message: "Choose Junior Cycle or Leaving Cert" }),
-  level: z.enum(SUBJECT_LEVELS, { message: "Choose a level" }),
+  cycle: z.enum(SUBJECT_CYCLES, { message: "Choose Key Stage 3 or GCSE" }),
+  level: z.enum(SUBJECT_LEVELS, { message: "Choose a tier" }),
   notes: z
     .string()
     .trim()

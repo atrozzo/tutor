@@ -30,7 +30,7 @@ export const MIN_QUESTIONS = 5;
 export const MAX_QUESTIONS = 10;
 const MAX_OPEN_MARKS = 10;
 
-export const QUIZ_SYSTEM = `You write end-of-topic quizzes for a secondary-school student in Ireland, from the topic material and learning objectives their parent provided.
+export const QUIZ_SYSTEM = `You write end-of-topic quizzes for a secondary-school student in the UK (Key Stage 3 or GCSE), from the topic material and learning objectives their parent provided.
 
 Write ${MIN_QUESTIONS} to ${MAX_QUESTIONS} questions (about 6-8 is usual) that check whether the student has learned this topic. Rules:
 - Cover every objective with at least one question. "objective" is the objective's number as listed.
