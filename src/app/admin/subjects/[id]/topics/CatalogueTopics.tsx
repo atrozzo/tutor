@@ -68,9 +68,12 @@ export function CatalogueTopics({
                             <li key={i}>
                               {obj.text}
                               {obj.higherOnly && !foundation && (
-                                <span className="ml-1 rounded bg-black/10 dark:bg-white/15 px-1 text-xs" title="Higher tier only">
-                                  H
-                                </span>
+                                <>
+                                  <span aria-hidden className="ml-1 rounded bg-black/10 dark:bg-white/15 px-1 text-xs" title="Higher tier only">
+                                    H
+                                  </span>
+                                  <span className="sr-only"> (Higher tier only)</span>
+                                </>
                               )}
                             </li>
                           ))}

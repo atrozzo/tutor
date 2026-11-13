@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { testDb } from "@/test/db";
 import { createInitialAccounts } from "../auth/accounts";
 import { createSubject } from "../subjects";
-import { listWorkingTopics, publishTopics } from "../topics/service";
+import { eq, sql } from "drizzle-orm";
+import { topics } from "@/db/schema";
+import { listWorkingTopics, publishTopics, TopicInputSchema } from "../topics/service";
 import { addCatalogueTopics, CATALOGUES, catalogueFor, higherOnly, importedRefs, topicsForTier } from ".";
 import { MATHS_GCSE, MATHS_KS3 } from "./maths";
 
@@ -18,6 +20,10 @@ describe("catalogue content", () => {
       expect(t.objectives.length).toBeGreaterThan(0);
       expect(t.objectives.length).toBeLessThanOrEqual(10);
       for (const obj of t.objectives) expect(obj.text.trim()).toBe(obj.text);
+      for (const tier of ["Foundation", "Higher"] as const) {
+        const tt = topicsForTier(c, tier).find((x) => x.id === t.id);
+        if (tt) expect(TopicInputSchema.safeParse({ title: tt.title, objectives: tt.objectives.map((o) => o.text) }).success).toBe(true);
+      }
     }
     expect(c.source.url).toMatch(/^https:\/\/www\.gov\.uk\//);
     expect(c.licence.name).toBe("Open Government Licence v3.0");
@@ -84,6 +90,23 @@ describe("adding catalogue topics", () => {
     expect(addCatalogueTopics(db, subject, ["ratio", "sequences"])).toBe(1);
     expect(listWorkingTopics(db, subject.id).map((t) => t.title)).toEqual(["Ratio", "Sequences"]);
     expect(importedRefs(db, subject.id)).toEqual(new Set(["maths-ks3/ratio", "maths-ks3/sequences"]));
+  });
+
+  it("an archived topic can be added again", async () => {
+    const { db, subject } = await subjectFor("Key Stage 3", "Not tiered");
+    addCatalogueTopics(db, subject, ["ratio"]);
+    const [ratio] = listWorkingTopics(db, subject.id);
+    db.update(topics).set({ status: "archived" }).where(eq(topics.id, ratio.id)).run();
+    expect(importedRefs(db, subject.id).size).toBe(0);
+    expect(addCatalogueTopics(db, subject, ["ratio"])).toBe(1);
+    expect(listWorkingTopics(db, subject.id).map((t) => [t.title, t.status])).toEqual([["Ratio", "draft"]]);
+  });
+
+  it("adds none of them when one insert fails", async () => {
+    const { db, subject } = await subjectFor("Key Stage 3", "Not tiered");
+    db.run(sql`CREATE TRIGGER fail_sequences BEFORE INSERT ON topics WHEN NEW.catalogue_ref = 'maths-ks3/sequences' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    expect(() => addCatalogueTopics(db, subject, ["ratio", "sequences"])).toThrow(/boom/);
+    expect(listWorkingTopics(db, subject.id)).toEqual([]);
   });
 
   it("Higher tier gets the Higher-only objectives; subjects without a catalogue get nothing", async () => {

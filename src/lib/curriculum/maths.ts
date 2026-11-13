@@ -190,6 +190,7 @@ export const MATHS_KS3: Catalogue = {
         o("Use ratio notation and simplify ratios"),
         o("Divide a quantity in a given part:part or part:whole ratio"),
         o("Express one quantity as a fraction of another, including fractions greater than 1"),
+        o("Express a multiplicative relationship between two quantities as a ratio or a fraction"),
         o("Link ratios to fractions and to linear functions"),
       ],
     },
@@ -372,7 +373,9 @@ export const MATHS_GCSE: Catalogue = {
       strand: "Number",
       title: "Factors, multiples, primes and counting",
       objectives: [
+        o("Use the vocabulary of primes, factors (divisors), multiples, common factors and common multiples"),
         o("Find HCF and LCM, and write numbers as products of prime factors"),
+        o("Understand that every whole number has exactly one prime factorisation"),
         o("List outcomes systematically"),
         H("Use the product rule for counting"),
       ],
@@ -426,7 +429,7 @@ export const MATHS_GCSE: Catalogue = {
         o("Round to decimal places or significant figures"),
         o("Write error intervals for rounding and truncation using inequalities"),
         o("Apply and interpret limits of accuracy"),
-        H("Calculate with upper and lower bounds"),
+        H("Apply and interpret upper and lower bounds"),
       ],
     },
     // Algebra
@@ -438,6 +441,7 @@ export const MATHS_GCSE: Catalogue = {
         o("Use algebraic notation and substitute into formulae"),
         o("Use the words expression, equation, formula, identity, inequality, term and factor"),
         o("Tell an equation from an identity and show that two expressions are equivalent"),
+        o("Use algebra to support and construct arguments"),
         H("Construct algebraic proofs"),
       ],
     },
@@ -450,6 +454,7 @@ export const MATHS_GCSE: Catalogue = {
         o("Expand the product of two binomials"),
         o("Factorise quadratics x² + bx + c, including the difference of two squares"),
         o("Simplify expressions using the laws of indices"),
+        o("Simplify and manipulate expressions involving surds"),
         H("Expand the product of more than two binomials"),
         H("Factorise quadratics ax² + bx + c"),
         H("Simplify algebraic fractions"),
@@ -498,7 +503,7 @@ export const MATHS_GCSE: Catalogue = {
       objectives: [
         o("Interpret the gradient of a straight-line graph as a rate of change"),
         H("Calculate or estimate gradients of curves and areas under graphs"),
-        H("Interpret distance-time and velocity-time graphs, and graphs in financial contexts"),
+        H("Interpret gradients and areas under distance-time, velocity-time and financial graphs"),
         H("Interpret the gradient at a point as an instantaneous rate of change (chords and tangents)"),
       ],
     },
@@ -590,7 +595,8 @@ export const MATHS_GCSE: Catalogue = {
       strand: "Ratio, proportion and rates of change",
       title: "Percentages, interest, growth and decay",
       objectives: [
-        o("Express one quantity as a percentage of another and work with percentages over 100%"),
+        o("Understand percentages as parts per hundred, and percentage changes as fractions, decimals and multipliers"),
+        o("Express one quantity as a percentage of another, compare quantities using percentages, and work with percentages over 100%"),
         o("Solve percentage increase, decrease and original value problems"),
         o("Calculate simple interest"),
         o("Solve growth and decay problems, including compound interest"),
@@ -612,7 +618,8 @@ export const MATHS_GCSE: Catalogue = {
       strand: "Ratio, proportion and rates of change",
       title: "Units, compound measures and scale",
       objectives: [
-        o("Convert between standard units and compound units such as speed, density and pressure"),
+        o("Convert between related standard units, and between compound units, in numbers and in algebra"),
+        o("Use compound units such as speed, rates of pay, unit pricing, density and pressure"),
         o("Use scale factors, scale diagrams and maps"),
         o("Compare lengths, areas and volumes using ratio, linking to similarity"),
       ],
@@ -627,6 +634,7 @@ export const MATHS_GCSE: Catalogue = {
         o("Use alternate and corresponding angles on parallel lines"),
         o("Use angle sums of triangles and polygons, and properties of regular polygons"),
         o("Use the properties of special quadrilaterals and triangles"),
+        o("Use conventional terms and notation, including symmetry and labelling the sides and angles of triangles"),
       ],
     },
     {
@@ -636,6 +644,7 @@ export const MATHS_GCSE: Catalogue = {
       objectives: [
         o("Construct perpendicular bisectors, perpendiculars and angle bisectors with ruler and compasses"),
         o("Solve loci problems"),
+        o("Know that the perpendicular distance from a point to a line is the shortest distance to it"),
         o("Measure lines and angles, and use maps, scale drawings and bearings"),
         o("Draw diagrams from a written description"),
       ],
@@ -659,6 +668,7 @@ export const MATHS_GCSE: Catalogue = {
       objectives: [
         o("Rotate, reflect, translate and enlarge shapes, including fractional scale factors"),
         o("Describe translations as 2-D vectors"),
+        o("Solve geometrical problems on coordinate axes"),
         H("Enlarge shapes with negative scale factors"),
         H("Describe the changes and invariance from combinations of rotations, reflections and translations"),
       ],
