@@ -128,7 +128,7 @@ npm run dev               # http://localhost:3000, data stored in ./data
 
 - **Starting a topic** opens the chat, and the tutor speaks first. The page sends `{ start: true }`, the server stores a **hidden kick-off turn** (`[Lesson start] …`; the history stays append-only and starts with the student, as the API requires), and the tutor replies with a short intro, the **numbered objectives**, and a first check question. It happens once per conversation (a second start gets a 409).
 - **The lesson rules** (`TUTOR_RULES` in `src/lib/chat.ts`):
-  - teach the objectives **in order** from the topic material, at the student's year, stage (Key Stage 3 or GCSE) and GCSE tier
+  - teach the objectives **in order** from the topic material, at the student's year, stage (Key Stage 3 or GCSE) and tier
   - ask a **quick check question** after each chunk
   - **adapt**: move on when the answer is right, explain differently when it's wrong
   - answer the student's own questions at any time

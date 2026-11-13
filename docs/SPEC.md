@@ -4,7 +4,7 @@ _Source of truth for the Trello board [Tutor](https://trello.com/b/Lm5DEG1g/tuto
 
 ## 1. Product overview
 
-**Vision.** A private AI tutor that guides two secondary-school students (Irish Junior/Leaving Cert level, English) through the program their parent uploads. They can talk to it or type, ask for an explanation at any time, and prove what they learned with a scored quiz at the end of every topic.
+**Vision.** A private AI tutor that guides two secondary-school students (UK Key Stage 3 and GCSE, in English) through the program their parent uploads. They can talk to it or type, ask for an explanation at any time, and prove what they learned with a scored quiz at the end of every topic.
 
 **Users**
 - **Parent (admin, 1):** uploads program material per child and subject, reviews the topic breakdown, sees progress, scores and flagged requests.

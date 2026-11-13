@@ -168,7 +168,7 @@ describe("lesson flow (S09)", () => {
       QUIZ_READY_MARKER,
       "That isn't in your course material for this topic",
       "Don't invent facts",
-      "at the level of the student's year, stage (Key Stage 3 or GCSE) and GCSE tier",
+      "at the level of the student's year, stage and tier",
     ]) {
       expect(TUTOR_RULES).toContain(phrase);
     }
