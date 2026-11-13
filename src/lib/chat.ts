@@ -142,7 +142,7 @@ export function topicContextBlock(ctx: TutorContext): string {
     `<subject>${e(ctx.subjectName)} · ${ctx.cycle} · ${ctx.level}${notes}</subject>`,
     `<topic>${e(ctx.topicTitle)}</topic>`,
     `<objectives>\n${ctx.objectives.map((o) => `- ${e(o)}`).join("\n")}\n</objectives>`,
-    `<topic_material>\n${ctx.material ? e(ctx.material) : "(No material for this topic: teach from the objectives at the student's level.)"}\n</topic_material>`,
+    `<topic_material>\n${ctx.material ? e(ctx.material) : "(No material for this topic: teach from the objectives at the student's level, with the methods, notation and vocabulary used in UK schools.)"}\n</topic_material>`,
   ].join("\n\n");
 }
 

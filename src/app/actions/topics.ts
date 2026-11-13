@@ -8,6 +8,7 @@ import { getAnthropic } from "@/lib/ai/client";
 import { requireUser } from "@/lib/auth/dal";
 import { fieldErrors } from "@/lib/auth/validation";
 import { loadEnv } from "@/lib/env";
+import { addCatalogueTopics } from "@/lib/curriculum";
 import { getSubject } from "@/lib/subjects";
 import {
   addTopic,
@@ -81,4 +82,14 @@ export async function addTopicAction(_prev: TopicFormState, form: FormData): Pro
   addTopic(db(), subjectId.data, parsed.data);
   refresh();
   return { ok: true };
+}
+
+/** Add the ticked topics from the curriculum catalogue as drafts (the parent then reviews and publishes them). */
+export async function addCatalogueTopicsAction(form: FormData): Promise<void> {
+  await requireUser("parent");
+  const subject = getSubject(db(), Id.parse(form.get("subjectId")));
+  if (!subject) return;
+  const ids = form.getAll("topic").map(String).filter((id) => /^[a-z0-9-]{1,80}$/.test(id));
+  addCatalogueTopics(db(), subject, ids);
+  refresh();
 }

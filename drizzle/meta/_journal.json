@@ -169,6 +169,13 @@
       "when": 1794565316421,
       "tag": "0023_uk_curriculum",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1794570750700,
+      "tag": "0024_topic_catalogue_ref",
+      "breakpoints": true
     }
   ]
 }

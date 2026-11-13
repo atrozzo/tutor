@@ -1,0 +1,1 @@
+ALTER TABLE `topics` ADD `catalogue_ref` text;

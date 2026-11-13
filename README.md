@@ -70,6 +70,14 @@ npm run dev               # http://localhost:3000, data stored in ./data
 - The tutor, quiz writer, marker and topic planner are told the student is in the UK and work at that year, stage and tier.
 - Subjects and accounts created with the earlier Irish labels are converted on startup (migration 0023): Junior Cycle → Key Stage 3, Leaving Cert → GCSE, Ordinary/Common → Not tiered, 1st–6th Year → Year 7–11.
 
+## National curriculum catalogue (Maths)
+
+- On a Maths subject's **Manage topics** page, **Add topics from the national curriculum** lists structured topics with learning objectives, grouped by strand (Number, Algebra, Ratio, Geometry, Probability, Statistics). Tick topics and add them as drafts, then edit, reorder and publish as usual.
+- **Key Stage 3** follows the national curriculum programme of study. **GCSE** follows the DfE subject content: Foundation subjects leave out the Higher-only content (bold in the DfE document); Higher subjects include it, marked **H**.
+- Written from the Department for Education's documents (Crown copyright, Open Government Licence v3.0): `src/lib/curriculum/maths.ts`. A subject matches when its stage is right and its name contains "Maths", "Math" or "Mathematics".
+- Catalogue topics have no material of their own, so the tutor teaches them from the objectives with UK school methods and notation. Upload the school's worksheets or notes to match how your child is taught.
+- The year-by-year order within Key Stage 3 is up to each school (its scheme of work); the catalogue doesn't assign topics to Year 7, 8 or 9.
+
 ## Program material uploads
 
 - On a subject's page the parent uploads PDF, Word (`.docx`), `.txt` or `.md` files, **up to 50 MB each**, several at a time, with a progress bar.

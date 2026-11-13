@@ -162,6 +162,8 @@ export const topics = sqliteTable(
     sourceRefs: text("source_refs", { mode: "json" }).$type<TopicSourceRef[]>().notNull(),
     /** The material for this topic, cut from the documents; the tutor teaches from it. */
     sourceText: text("source_text").notNull(),
+    /** The curriculum catalogue entry this topic was added from, e.g. "maths-gcse/quadratic-equations"; null otherwise. */
+    catalogueRef: text("catalogue_ref"),
     status: text("status", { enum: TOPIC_STATUSES }).notNull().default("draft"),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
