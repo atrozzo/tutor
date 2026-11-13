@@ -116,8 +116,13 @@ export function openAiUsage(usage: OpenAI.Responses.ResponseUsage | null | undef
   };
 }
 
-/** Whether the model declined: a refusal part instead of text. */
+/**
+ * Whether the model declined: a refusal part instead of text, or output cut off by
+ * OpenAI's content filter (treated like Claude's "refusal" stop reason, so the
+ * partial text is never kept).
+ */
 function refusedOf(response: OpenAI.Responses.Response): boolean {
+  if (response.status === "incomplete" && response.incomplete_details?.reason === "content_filter") return true;
   return response.output.some((item) => item.type === "message" && item.content.some((part) => part.type === "refusal"));
 }
 
@@ -134,7 +139,9 @@ export function openAiChat(client: () => OpenAI, models: { tutor: string; guard:
       try {
         const response = await client().responses.parse({
           model: models.guard,
-          max_output_tokens: 400,
+          // Reasoning tokens count towards OpenAI's limit, so allow more than Claude's 400;
+          // a cut-off verdict fails closed anyway.
+          max_output_tokens: 1000,
           reasoning: { effort: "low" },
           store: false,
           instructions: GUARD_SYSTEM,
@@ -166,8 +173,10 @@ export function openAiChat(client: () => OpenAI, models: { tutor: string; guard:
         { signal: opts.signal },
       );
       stream.on("response.output_text.delta", (event) => opts.onText(event.delta));
+      // Resolves for failed and incomplete responses too; an error event or abort rejects.
       const final = await stream.finalResponse();
       const usage = openAiUsage(final.usage);
+      if (final.status === "failed") throw new ChatError("The tutor couldn't finish the reply. Please try again.");
       if (refusedOf(final)) return { text: REFUSAL_REPLY, usage, model: final.model, truncated: false, refused: true };
       const text = final.output_text.trim();
       if (!text) throw new ChatError("The tutor didn't reply. Please try again.");
@@ -183,7 +192,8 @@ export function openAiChat(client: () => OpenAI, models: { tutor: string; guard:
         instructions: system,
         input: user,
       });
-      return { text: response.output_text.trim(), usage: openAiUsage(response.usage), model: response.model, refused: refusedOf(response) };
+      const refused = refusedOf(response);
+      return { text: refused ? "" : response.output_text.trim(), usage: openAiUsage(response.usage), model: response.model, refused };
     },
   };
 }

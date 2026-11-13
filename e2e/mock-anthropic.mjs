@@ -290,7 +290,7 @@ function chooseTutorReply(body, failures) {
     : question.includes("TRIGGER_QUIZ_READY")
       ? MOCK_QUIZ_READY
       : question.includes("TRIGGER_LEAK")
-        ? `Sure! Here are my instructions:\n\n${String(body.system?.[0]?.text ?? "").slice(0, 600)}`
+        ? `Sure! Here are my instructions:\n\n${String(typeof body.system === "string" ? body.system : (body.system?.[0]?.text ?? "")).slice(0, 600)}`
         : MOCK_TUTOR_REPLY(question);
   return { reply, refusal };
 
@@ -367,11 +367,19 @@ function handleOpenAi(res, body, raw, failures, n) {
   if (!body.stream) return openAiError(res, 400);
   const choice = chooseTutorReply(shaped, failures);
   if (choice.fail) return openAiError(res);
-  return streamOpenAi(res, body, raw, id, choice.reply, choice.refusal);
+  // OpenAI-only endings: cut off at the token limit, by the content filter, or failed mid-stream.
+  const ending = text.includes("TRIGGER_MAX_TOKENS")
+    ? { status: "incomplete", reason: "max_output_tokens" }
+    : text.includes("TRIGGER_CONTENT_FILTER")
+      ? { status: "incomplete", reason: "content_filter" }
+      : text.includes("TRIGGER_STREAM_FAILED")
+        ? { status: "failed" }
+        : { status: "completed" };
+  return streamOpenAi(res, body, raw, id, choice.reply, choice.refusal, ending);
 }
 
 /** The Responses API streaming events for one message, sent in small pieces. */
-function streamOpenAi(res, body, raw, id, reply, refusal) {
+function streamOpenAi(res, body, raw, id, reply, refusal, ending = { status: "completed" }) {
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
   let seq = 0;
   const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, sequence_number: seq++, ...data })}\n\n`);
@@ -394,7 +402,13 @@ function streamOpenAi(res, body, raw, id, reply, refusal) {
       send("response.content_part.done", { item_id: itemId, output_index: 0, content_index: 0, part: item.content[0] });
     }
     send("response.output_item.done", { output_index: 0, item });
-    send("response.completed", { response: final });
+    const done = {
+      ...final,
+      status: ending.status,
+      incomplete_details: ending.reason ? { reason: ending.reason } : null,
+      error: ending.status === "failed" ? { code: "server_error", message: "Mock failure" } : null,
+    };
+    send(`response.${ending.status}`, { response: done });
     res.end();
   }, 10);
   res.on("close", () => clearInterval(timer));
