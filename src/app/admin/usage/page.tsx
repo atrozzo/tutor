@@ -9,6 +9,8 @@ import { priceTable } from "@/lib/ai/pricing";
 import { requireUser } from "@/lib/auth/dal";
 import { loadEnv } from "@/lib/env";
 import { CapForm } from "./CapForm";
+import { ProviderForm } from "./ProviderForm";
+import { activeProvider, PROVIDER_LABEL, providerConfigured } from "@/lib/ai/chatAi";
 
 const FEATURE_LABEL: Record<string, string> = {
   tutor: "Tutor replies",
@@ -36,7 +38,8 @@ async function Usage() {
   await requireUser("parent");
   await connection();
   const status = budgetStatus(db());
-  const { byChild, byFeature } = monthBreakdown(db());
+  const { byChild, byFeature, byModel } = monthBreakdown(db());
+  const env = loadEnv();
   const month = new Date().toLocaleDateString("en-IE", { month: "long", year: "numeric", timeZone: "Europe/Dublin" });
   const pct = Math.min(100, Math.round(status.fraction * 100));
 
@@ -74,17 +77,32 @@ async function Usage() {
         <CapForm cap={status.cap} />
       </section>
 
+      <section aria-label="Which AI" className="space-y-2 rounded-xl border border-black/15 dark:border-white/20 px-4 py-3">
+        <ProviderForm
+          current={activeProvider(db(), env)}
+          options={[
+            { value: "anthropic", label: PROVIDER_LABEL.anthropic, models: `${env.TUTOR_MODEL}, ${env.GUARD_MODEL}`, configured: providerConfigured("anthropic") },
+            { value: "openai", label: PROVIDER_LABEL.openai, models: `${env.OPENAI_TUTOR_MODEL}, ${env.OPENAI_GUARD_MODEL}`, configured: providerConfigured("openai") },
+          ]}
+        />
+        <p className="text-sm opacity-70">
+          Quizzes, marking, topic planning and reading scans and photos use Claude either way. The monthly cap covers both. Compare the cost of each
+          below (Per model).
+        </p>
+      </section>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <SpendTable title="Per child" rows={byChild} total={status.spent} />
         <SpendTable title="Per feature" rows={byFeature.map((r) => ({ ...r, label: FEATURE_LABEL[r.label] ?? r.label }))} total={status.spent} />
+        <SpendTable title="Per model" rows={byModel} total={status.spent} />
       </div>
 
       <details className="text-sm">
         <summary className="cursor-pointer opacity-80">How costs are worked out</summary>
         <div className="mt-2 space-y-2">
           <p>
-            Every call to Claude records its model and tokens. The cost uses these prices (US dollars per million tokens), converted at{" "}
-            {loadEnv().USD_EUR_RATE} € per $ (<code>USD_EUR_RATE</code>):
+            Every call to Claude or OpenAI records its model and tokens. The cost uses these prices (US dollars per million tokens), converted at{" "}
+            {env.USD_EUR_RATE} € per $ (<code>USD_EUR_RATE</code>):
           </p>
           <table className="text-left">
             <thead>

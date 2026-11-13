@@ -23,7 +23,7 @@ describe("prices", () => {
 
   it("match dated model ids, and cost unknown models at the highest price", () => {
     expect(priceFor("claude-sonnet-5-5-20261001")).toEqual(DEFAULT_PRICES["claude-sonnet-5-5"]);
-    expect(priceFor("claude-something-new")).toEqual(DEFAULT_PRICES["claude-opus-5-5"]);
+    expect(priceFor("claude-something-new")).toEqual(DEFAULT_PRICES["gpt-6-astra"]);
   });
 
   it("can be overridden with MODEL_PRICES_JSON; bad JSON keeps the defaults", () => {

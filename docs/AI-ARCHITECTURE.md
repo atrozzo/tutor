@@ -41,6 +41,7 @@ The browser never talks to Claude directly, and the API key never leaves the ser
 | ADR-7 | **Hard monthly cost cap** checked before every call, plus per-call usage logging | Predictable spend for a family app | Only Anthropic Console spend limits (coarse, no per-child view) |
 | ADR-8 | **Untrusted text is wrapped and labelled** (student messages and uploaded documents go inside XML tags described as data) | Defence against prompt injection from kids or from uploaded files | — |
 | ADR-9 | **Server-side refusal fallback on** (`fallbacks: "default"`) for Sonnet 5.5 calls | If a safety classifier declines a legitimate request (e.g. biology content), the API retries on a suitable model automatically | Showing an error to the child |
+| ADR-10 | **Two AI providers for the chat** (Claude or OpenAI), chosen by the parent on the AI usage page (`AI_PROVIDER` is the default). One `ChatAi` interface (`src/lib/ai/chatAi.ts`) covers the tutor reply, the on-topic check and session notes; prompts, XML framing, leak and refusal handling are shared. Quizzes, marking, topic planning and OCR stay on Claude | Compare quality and cost on the family's own material before choosing; the same monthly cap and per-model costs cover both | Rewriting everything for OpenAI (no way back); a third-party gateway (another service holding the kids' data) |
 
 ---
 

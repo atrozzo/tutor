@@ -2,7 +2,8 @@ import { z } from "zod";
 import { reportError, requestIdFrom } from "@/lib/log";
 import { BudgetExceededError } from "@/lib/ai/budget";
 import { db } from "@/db";
-import { AiNotConfiguredError, describeAiError, getAnthropic } from "@/lib/ai/client";
+import { chatAi } from "@/lib/ai/chatAi";
+import { AiNotConfiguredError, describeAiError } from "@/lib/ai/client";
 import { logUsage } from "@/lib/ai/usage";
 import { readSessionUser } from "@/lib/auth/dal";
 import {
@@ -12,12 +13,11 @@ import {
   LESSON_KICKOFF,
   listChat,
   MAX_MESSAGE_CHARS,
-  streamTutorReply,
   TUTOR_RULES,
 } from "@/lib/chat";
 import { earlierSummaries, needsRollover, openSession, rollOver, sessionMessages } from "@/lib/chatSessions";
 import { loadEnv } from "@/lib/env";
-import { classifyMessage, GuardUnavailableError, recentForGuard, recordVerdict, SERVER_WRITTEN } from "@/lib/guard";
+import { GuardUnavailableError, recentForGuard, recordVerdict, SERVER_WRITTEN } from "@/lib/guard";
 import { offTopicStreak, redirectText } from "@/lib/offTopic";
 import { HELP_KINDS, HELP_REQUESTS, type HelpKind } from "@/lib/helpRequests";
 import { hasQuizReady } from "@/lib/lessonMarkers";
@@ -69,7 +69,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
   // Work in the open session (S11). A new message after a break, or in a long
   // session, first closes the session with a summary and opens a new one.
   const env = loadEnv();
-  const summaryDeps = { client: getAnthropic, model: env.GUARD_MODEL };
+  // Claude or OpenAI, as the parent chose (ADR-10).
+  const ai = chatAi(db(), env);
+  const summaryDeps = { complete: ai.complete };
   const sessionInput = { studentId: user.id, topicId, topicTitle: context.topicTitle, objectives: context.objectives };
   let session = openSession(db(), user.id, topicId);
   const inSession = sessionMessages(db(), session.id);
@@ -117,8 +119,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
 
       if (toCheck) {
         try {
-          const result = await classifyMessage(getAnthropic(), {
-            model: env.GUARD_MODEL,
+          const result = await ai.classify({
             context,
             recent: recentForGuard(sessionMessages(db(), session.id), toCheck),
             message: toCheck.content,
@@ -141,13 +142,20 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
             return;
           }
         } catch (err) {
-          reportError(db(), "chat.guard", err instanceof GuardUnavailableError ? (err.cause ?? err) : err, {
+          // Not configured or over the cap: say so (the check never ran); otherwise "couldn't check".
+          const cause = err instanceof GuardUnavailableError ? (err.cause ?? err) : err;
+          reportError(db(), "chat.guard", cause, {
             requestId,
             studentId: user.id,
-            level: err instanceof BudgetExceededError ? "warn" : "error",
+            level: cause instanceof BudgetExceededError ? "warn" : "error",
           });
           // Fail closed: an unchecked message never reaches the tutor. Retry checks it again.
-          const message = err instanceof GuardUnavailableError && !(err.cause instanceof AiNotConfiguredError) ? err.message : describeAiError(err instanceof GuardUnavailableError ? err.cause : err);
+          const message =
+            cause instanceof AiNotConfiguredError || cause instanceof BudgetExceededError
+              ? cause.message
+              : err instanceof GuardUnavailableError
+                ? err.message
+                : describeAiError(err);
           if (!request.signal.aborted) send(controller, { type: "error", message });
           controller.close();
           return;
@@ -157,8 +165,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/topics/[id]
       let streamed = "";
       let leaking = false;
       try {
-        const reply = await streamTutorReply(getAnthropic(), {
-          model: env.TUTOR_MODEL,
+        const reply = await ai.streamReply({
           context,
           history: sessionMessages(db(), session.id),
           summaries: earlierSummaries(db(), user.id, topicId),

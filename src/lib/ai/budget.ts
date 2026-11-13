@@ -82,8 +82,8 @@ export function assertBudget(db: Db, now: Date = new Date()): void {
 
 export type SpendRow = { label: string; eur: number; calls: number };
 
-/** This month's spend per child (topic planning and other parent tasks have no child) and per feature. */
-export function monthBreakdown(db: Db, now: Date = new Date()): { byChild: SpendRow[]; byFeature: SpendRow[] } {
+/** This month's spend per child (topic planning and other parent tasks have no child), per feature and per model. */
+export function monthBreakdown(db: Db, now: Date = new Date()): { byChild: SpendRow[]; byFeature: SpendRow[]; byModel: SpendRow[] } {
   const since = monthStart(now);
   const byChild = db
     .select({ label: sql<string>`coalesce(${users.displayName}, 'Parent tasks')`, eur: sql<number>`sum(${aiUsage.costEur})`, calls: sql<number>`count(*)` })
@@ -98,6 +98,13 @@ export function monthBreakdown(db: Db, now: Date = new Date()): { byChild: Spend
     .where(and(gte(aiUsage.createdAt, since)))
     .groupBy(aiUsage.feature)
     .all();
+  // Per model: compare Claude and OpenAI (ADR-10).
+  const byModel = db
+    .select({ label: aiUsage.model, eur: sql<number>`sum(${aiUsage.costEur})`, calls: sql<number>`count(*)` })
+    .from(aiUsage)
+    .where(gte(aiUsage.createdAt, since))
+    .groupBy(aiUsage.model)
+    .all();
   const tidy = (rows: SpendRow[]) => rows.map((r) => ({ ...r, eur: Number(r.eur), calls: Number(r.calls) })).sort((a, b) => b.eur - a.eur);
-  return { byChild: tidy(byChild), byFeature: tidy(byFeature) };
+  return { byChild: tidy(byChild), byFeature: tidy(byFeature), byModel: tidy(byModel) };
 }

@@ -1,13 +1,12 @@
 "use server";
 
+import { chatAi } from "@/lib/ai/chatAi";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { getAnthropic } from "@/lib/ai/client";
 import { requireUser } from "@/lib/auth/dal";
 import { getTutorContext } from "@/lib/chat";
 import { rollOver } from "@/lib/chatSessions";
-import { loadEnv } from "@/lib/env";
 
 /**
  * "Start a fresh session": summarise and close the open session; the tutor
@@ -20,7 +19,7 @@ export async function startFreshSessionAction(form: FormData): Promise<void> {
   if (!context) return;
   await rollOver(
     db(),
-    { client: getAnthropic, model: loadEnv().GUARD_MODEL },
+    { complete: chatAi(db()).complete },
     { studentId: user.id, topicId, topicTitle: context.topicTitle, objectives: context.objectives },
   );
   refresh();
