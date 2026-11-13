@@ -34,8 +34,8 @@ async function openQuiz() {
   const [parent, luca, mia] = await createInitialAccounts(db, {
     parent: { displayName: "Angelo", password: "parent-pass-1", confirmPassword: "parent-pass-1" },
     students: [
-      { displayName: "Luca", schoolYear: "3rd Year", secretKind: "pin", secret: "1234" },
-      { displayName: "Mia", schoolYear: "1st Year", secretKind: "pin", secret: "4321" },
+      { displayName: "Luca", schoolYear: "Year 9", secretKind: "pin", secret: "1234" },
+      { displayName: "Mia", schoolYear: "Year 7", secretKind: "pin", secret: "4321" },
     ],
   });
   const subject = createSubject(db, luca.id, { name: "Maths", cycle: "Junior Cycle", level: "Higher", notes: null });

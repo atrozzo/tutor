@@ -23,7 +23,7 @@ afterAll(() => mock.close());
 
 const CTX: TutorContext = {
   studentName: "Luca",
-  schoolYear: "3rd Year",
+  schoolYear: "Year 9",
   subjectName: "Science",
   cycle: "Junior Cycle",
   level: "Higher",

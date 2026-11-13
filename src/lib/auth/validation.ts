@@ -1,14 +1,8 @@
 import { z } from "zod";
 import { SECRET_KINDS } from "@/db/schema";
 
-export const SCHOOL_YEARS = [
-  "1st Year",
-  "2nd Year",
-  "3rd Year",
-  "Transition Year",
-  "5th Year",
-  "6th Year",
-] as const;
+/** UK secondary school years (Key Stage 3 and GCSE). */
+export const SCHOOL_YEARS = ["Year 7", "Year 8", "Year 9", "Year 10", "Year 11"] as const;
 
 const name = z
   .string()

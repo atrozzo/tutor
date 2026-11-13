@@ -3,6 +3,8 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  /* Native controls (select lists, date pickers, scrollbars) follow the theme. */
+  color-scheme: light dark;
 }
 
 @theme inline {
@@ -15,6 +17,14 @@
     --background: #0a0a0a;
     --foreground: #ededed;
   }
+}
+
+/* Open select lists use the page colours, so options are readable in dark mode
+   (some browsers draw them white even with color-scheme set). */
+select option,
+select optgroup {
+  background-color: var(--background);
+  color: var(--foreground);
 }
 
 body {

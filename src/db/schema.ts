@@ -36,7 +36,7 @@ export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   role: text("role", { enum: USER_ROLES }).notNull(),
   displayName: text("display_name").notNull().unique(),
-  /** School year for students, e.g. "3rd Year"; null for the parent. */
+  /** School year for students, e.g. "Year 9"; null for the parent. */
   schoolYear: text("school_year"),
   /** Whether the user signs in with a password or a numeric PIN. */
   secretKind: text("secret_kind", { enum: SECRET_KINDS }).notNull(),

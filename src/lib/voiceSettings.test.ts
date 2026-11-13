@@ -8,8 +8,8 @@ async function setup() {
   const [, luca, sofia] = await createInitialAccounts(db, {
     parent: { displayName: "Angelo", password: "parent-pass-1", confirmPassword: "parent-pass-1" },
     students: [
-      { displayName: "Luca", schoolYear: "3rd Year", secretKind: "pin", secret: "1234" },
-      { displayName: "Sofia", schoolYear: "5th Year", secretKind: "pin", secret: "5678" },
+      { displayName: "Luca", schoolYear: "Year 9", secretKind: "pin", secret: "1234" },
+      { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
     ],
   });
   return { db, luca, sofia };
