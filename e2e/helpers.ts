@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
 export const PARENT = { name: "Angelo", password: "parent-pass-1" };
-export const LUCA = { name: "Luca", year: "3rd Year", pin: "1234" };
-export const SOFIA = { name: "Sofia", year: "5th Year", password: "sofia-pass-1" };
+export const LUCA = { name: "Luca", year: "Year 9", pin: "1234" };
+export const SOFIA = { name: "Sofia", year: "Year 10", password: "sofia-pass-1" };
 
 /** Run first-time setup if this database has no accounts yet. */
 export async function ensureAccounts(page: Page) {

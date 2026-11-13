@@ -11,7 +11,7 @@ import { addTopic, publishTopics } from "./topics/service";
 
 const context: TutorContext = {
   studentName: "Luca",
-  schoolYear: "3rd Year",
+  schoolYear: "Year 9",
   subjectName: "Science",
   cycle: "Junior Cycle",
   level: "Higher",
@@ -112,8 +112,8 @@ describe("other students' data", () => {
     const [, luca, sofia] = await createInitialAccounts(db, {
       parent: { displayName: "Angelo", password: "parent-pass-1", confirmPassword: "parent-pass-1" },
       students: [
-        { displayName: "Luca", schoolYear: "3rd Year", secretKind: "pin", secret: "1234" },
-        { displayName: "Sofia", schoolYear: "5th Year", secretKind: "pin", secret: "5678" },
+        { displayName: "Luca", schoolYear: "Year 9", secretKind: "pin", secret: "1234" },
+        { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
       ],
     });
     const science = createSubject(db, luca.id, { name: "Science", cycle: "Junior Cycle", level: "Higher", notes: null });

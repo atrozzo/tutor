@@ -19,8 +19,8 @@ import { SetupSchema, setupInputFromForm, type SetupInput } from "./validation";
 const SETUP: SetupInput = {
   parent: { displayName: "Angelo", password: "parent-pass-1", confirmPassword: "parent-pass-1" },
   students: [
-    { displayName: "Luca", schoolYear: "3rd Year", secretKind: "pin", secret: "1234" },
-    { displayName: "Sofia", schoolYear: "5th Year", secretKind: "password", secret: "sofia-pass-1" },
+    { displayName: "Luca", schoolYear: "Year 9", secretKind: "pin", secret: "1234" },
+    { displayName: "Sofia", schoolYear: "Year 10", secretKind: "password", secret: "sofia-pass-1" },
   ],
 };
 
@@ -51,8 +51,8 @@ describe("setup validation", () => {
     const bad = {
       parent: { displayName: "Sam", password: "parent-pass-1", confirmPassword: "different" },
       students: [
-        { displayName: "Sam", schoolYear: "1st Year", secretKind: "pin", secret: "12" },
-        { displayName: "Ann", schoolYear: "2nd Year", secretKind: "password", secret: "short" },
+        { displayName: "Sam", schoolYear: "Year 7", secretKind: "pin", secret: "12" },
+        { displayName: "Ann", schoolYear: "Year 8", secretKind: "password", secret: "short" },
       ],
     };
     const r = SetupSchema.safeParse(bad);

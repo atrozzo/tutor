@@ -33,8 +33,8 @@ async function setup() {
   const [, luca, sofia] = await createInitialAccounts(db, {
     parent: { displayName: "Angelo", password: "parent-pass-1", confirmPassword: "parent-pass-1" },
     students: [
-      { displayName: "Luca", schoolYear: "3rd Year", secretKind: "pin", secret: "1234" },
-      { displayName: "Sofia", schoolYear: "5th Year", secretKind: "pin", secret: "5678" },
+      { displayName: "Luca", schoolYear: "Year 9", secretKind: "pin", secret: "1234" },
+      { displayName: "Sofia", schoolYear: "Year 10", secretKind: "pin", secret: "5678" },
     ],
   });
   const subject = createSubject(db, luca.id, { name: "Science", cycle: "Junior Cycle", level: "Higher", notes: "Exam in June" });
@@ -47,7 +47,7 @@ describe("tutor context", () => {
   it("is only available for the student's own published topics in active subjects", async () => {
     const { db, luca, sofia, subject, topic } = await setup();
     const ctx = getTutorContext(db, luca.id, topic.id)!;
-    expect(ctx).toMatchObject({ studentName: "Luca", schoolYear: "3rd Year", subjectName: "Science", topicTitle: "Energy", parentNotes: "Exam in June" });
+    expect(ctx).toMatchObject({ studentName: "Luca", schoolYear: "Year 9", subjectName: "Science", topicTitle: "Energy", parentNotes: "Exam in June" });
     expect(getTutorContext(db, sofia.id, topic.id)).toBeUndefined();
 
     const draft = addTopic(db, subject.id, { title: "Draft", objectives: ["x"] });

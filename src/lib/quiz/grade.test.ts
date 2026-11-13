@@ -76,7 +76,7 @@ async function answeredQuiz(answer: (kind: string, i: number) => { selectedOptio
   const db = testDb();
   const [, luca] = await createInitialAccounts(db, {
     parent: { displayName: "Angelo", password: "parent-pass-1", confirmPassword: "parent-pass-1" },
-    students: [{ displayName: "Luca", schoolYear: "3rd Year", secretKind: "pin", secret: "1234" }],
+    students: [{ displayName: "Luca", schoolYear: "Year 9", secretKind: "pin", secret: "1234" }],
   });
   const subject = createSubject(db, luca.id, { name: "Science", cycle: "Junior Cycle", level: "Higher", notes: null });
   const topic = addTopic(db, subject.id, { title: "Leaves", objectives: OBJECTIVES });

@@ -4,8 +4,8 @@ import { expect, test, type Page } from "@playwright/test";
 test.describe.configure({ mode: "serial" });
 
 const PARENT = { name: "Angelo", password: "parent-pass-1" };
-const LUCA = { name: "Luca", year: "3rd Year", pin: "1234" };
-const SOFIA = { name: "Sofia", year: "5th Year", password: "sofia-pass-1" };
+const LUCA = { name: "Luca", year: "Year 9", pin: "1234" };
+const SOFIA = { name: "Sofia", year: "Year 10", password: "sofia-pass-1" };
 
 async function signIn(page: Page, name: string, secret: string) {
   await page.goto("/login");
@@ -26,6 +26,22 @@ test("first visit goes to setup, which validates the form", async ({ page }) => 
   await page.getByRole("button", { name: "Create accounts" }).click();
   await expect(page.locator("main").getByRole("alert")).toHaveText("Please fix the highlighted fields.");
   await expect(page.getByText("Enter a name").first()).toBeVisible();
+});
+
+test("school years are UK Year 7 to Year 11, and the list is readable in dark mode", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/setup");
+  const year = page.locator('[name="students.0.schoolYear"]');
+  const options = (await year.locator("option").allTextContents()).filter((o) => o.startsWith("Year"));
+  expect(options).toEqual(["Year 7", "Year 8", "Year 9", "Year 10", "Year 11"]);
+  // Options are drawn with the dark page colours: light text on a dark background.
+  const colours = await year.locator("option").nth(1).evaluate((o) => {
+    const s = getComputedStyle(o);
+    return { bg: s.backgroundColor, fg: s.color };
+  });
+  expect(colours.bg).toBe("rgb(10, 10, 10)");
+  expect(colours.fg).toBe("rgb(237, 237, 237)");
+  expect(await year.evaluate((el) => getComputedStyle(el).colorScheme)).toContain("dark");
 });
 
 test("setup creates the parent and two students and signs the parent in", async ({ page }) => {
