@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
+import { anthropicChat } from "@/lib/ai/chatAi";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDb } from "@/db/client";
 import { runMigrations } from "@/db/migrate";
@@ -22,15 +23,16 @@ import {
   sessionMessages,
   sessionsWithMessages,
   SUMMARY_LIMIT,
+  type SummaryDeps,
 } from "./chatSessions";
 import { createSubject } from "./subjects";
 import { addTopic, publishTopics } from "./topics/service";
 
 const mock = createMockAnthropic();
-let deps: { client: () => Anthropic; model: string };
+let deps: SummaryDeps;
 beforeAll(async () => {
   const client = new Anthropic({ apiKey: "test-key", baseURL: await mock.listen(), maxRetries: 0 });
-  deps = { client: () => client, model: "claude-haiku-5-5" };
+  deps = { complete: anthropicChat(() => client, { tutor: "claude-sonnet-5-5", guard: "claude-haiku-5-5" }).complete };
 });
 afterAll(() => mock.close());
 
@@ -122,7 +124,7 @@ describe("sessions", () => {
     const { db, topic, input, say, luca } = await setup();
     const s = openSession(db, luca.id, topic.id);
     say(s.id, "user", "What is a nucleus?");
-    await rollOver(db, { client: () => { throw new AiNotConfiguredError(); }, model: "m" }, input);
+    await rollOver(db, { complete: anthropicChat(() => { throw new AiNotConfiguredError(); }, { tutor: "m", guard: "m" }).complete }, input);
     const closed = db.select().from(chatSessions).all().find((x) => x.id === s.id)!;
     expect(closed.summary).toBe(fallbackSummary(sessionMessages(db, s.id)));
     expect(closed.summary).toContain("Student: What is a nucleus?");

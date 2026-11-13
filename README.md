@@ -299,6 +299,15 @@ npm run dev               # http://localhost:3000, data stored in ./data
   - **At 100%** every AI call stops before it's made (`getAnthropic()` checks the budget), and the children see a friendly message ("The tutor has used this month's AI allowance…").
   - It resets on the 1st of the month, or as soon as you raise the cap.
 
+## Claude or OpenAI for the chat
+
+- The tutor chat, the on-topic check and session notes can run on **Claude** or **OpenAI** (ChatGPT's API). The parent chooses on **AI usage → Which AI**; a provider without its API key can't be chosen. `AI_PROVIDER` sets the default.
+- Both use the same prompts, the same tagging of student text as data, and the same leak, refusal and fail-closed handling (`src/lib/ai/chatAi.ts`). OpenAI calls use the Responses API with `store: false`; the check uses structured output (`zodTextFormat`).
+- Defaults: `gpt-6.1-sol` for replies (same list price as Sonnet 5.5) and `gpt-6-luna` for the check and notes (same as Haiku 5.5).
+- **Per model** on the AI usage page shows each model's cost this month, to compare. The monthly cap covers both providers.
+- Quizzes, marking, topic planning and reading scans and photos use Claude either way.
+- An OpenAI API key is billed separately from a ChatGPT Plus/Pro subscription.
+
 ## Backups and restore
 
 **Every night** after 03:00 (Irish time; `BACKUP_HOUR`), the app makes a backup. If the computer was off at 03:00, it makes one within 15 minutes of starting. Each backup is a folder `tutor-YYYY-MM-DDTHHMMZ/` containing:
@@ -349,6 +358,10 @@ All settings are environment variables (see `.env.example`):
 | `ANTHROPIC_API_KEY` | — | Claude API key (needed once AI features land) |
 | `TUTOR_MODEL` | `claude-sonnet-5-5` | Model for tutoring, quizzes, grading |
 | `GUARD_MODEL` | `claude-haiku-5-5` | Model for the on-topic check |
+| `AI_PROVIDER` | `anthropic` | Default AI for the tutor chat, on-topic check and session notes: `anthropic` or `openai` (the parent can switch it in the app) |
+| `OPENAI_API_KEY` | — | OpenAI API key, only needed to use OpenAI |
+| `OPENAI_TUTOR_MODEL` | `gpt-6.1-sol` | OpenAI model for tutor replies |
+| `OPENAI_GUARD_MODEL` | `gpt-6-luna` | OpenAI model for the on-topic check and session notes |
 | `MONTHLY_COST_CAP_EUR` | `40` | AI calls stop when monthly spend reaches this (the parent can change it under AI usage) |
 | `USD_EUR_RATE` | `0.92` | Dollars to euro for AI costs |
 | `BACKUP_DIR` | `DATA_DIR/backups` (`/backups` in Docker) | Where nightly backups go |

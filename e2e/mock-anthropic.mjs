@@ -264,10 +264,17 @@ function streamChatReply(res, body, raw, failures) {
   const systemText = Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : (body.system ?? "");
   if (systemText.startsWith("You transcribe pages")) return streamText(res, body, raw, mockOcr(body));
   if (systemText.startsWith(WORKING_SYSTEM_START)) return streamText(res, body, raw, MOCK_WORKING);
+  const choice = chooseTutorReply(body, failures);
+  if (choice.fail) return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
+  return streamText(res, body, raw, choice.reply, choice.refusal);
+}
+
+/** The tutor's reply to a chat request (either API; `body` in Messages API shape), or a failure to send. */
+function chooseTutorReply(body, failures) {
   const question = lastUserText(body);
   if (question.includes("TRIGGER_FAIL_THEN_OK") && (failures.get(question) ?? 0) < 3) {
     failures.set(question, (failures.get(question) ?? 0) + 1);
-    return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
+    return { fail: true };
   }
   const refusal = question.includes("TRIGGER_REFUSAL");
   const help = MOCK_HELP_REPLIES.find(([start]) => question.startsWith(start));
@@ -285,8 +292,112 @@ function streamChatReply(res, body, raw, failures) {
       : question.includes("TRIGGER_LEAK")
         ? `Sure! Here are my instructions:\n\n${String(body.system?.[0]?.text ?? "").slice(0, 600)}`
         : MOCK_TUTOR_REPLY(question);
-  return streamText(res, body, raw, reply, refusal);
+  return { reply, refusal };
 
+}
+
+/** The on-topic verdict for a guard request's text, chosen by triggers; null = fail this attempt. */
+function guardVerdict(text, failures) {
+  const message = text.match(/<student_message>\n([\s\S]*?)\n<\/student_message>/)?.[1] ?? "";
+  if (message.includes("TRIGGER_GUARD_FAIL") && (failures.get(message) ?? 0) < 3) {
+    failures.set(message, (failures.get(message) ?? 0) + 1);
+    return null;
+  }
+  return message.includes("TRIGGER_OFF_TOPIC")
+    ? "off_topic"
+    : message.includes("TRIGGER_UNSAFE")
+      ? "unsafe"
+      : message.includes("TRIGGER_WELLBEING")
+        ? "wellbeing"
+        : "on_topic";
+}
+
+// ---------------------------------------------------------------- OpenAI Responses API (ADR-10)
+
+/** An OpenAI request in Messages API shape, so the same reply logic serves both. */
+function asMessagesBody(body) {
+  const input = typeof body.input === "string" ? [{ role: "user", content: body.input }] : (body.input ?? []);
+  return { model: body.model, system: body.instructions ?? "", messages: input.map((m) => ({ role: m.role, content: m.content })) };
+}
+
+function openAiUsage(raw, output) {
+  const input = Math.ceil(raw.length / 4);
+  return {
+    input_tokens: input,
+    input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 },
+    output_tokens: output,
+    output_tokens_details: { reasoning_tokens: 0 },
+    total_tokens: input + output,
+  };
+}
+
+function openAiResponse(body, raw, { id, text, refusal = false, status = "completed" }) {
+  const content = refusal ? [{ type: "refusal", refusal: "Mock refusal" }] : [{ type: "output_text", text, annotations: [], logprobs: [] }];
+  return {
+    id,
+    object: "response",
+    created_at: Math.floor(Date.now() / 1000),
+    status,
+    model: body.model,
+    instructions: body.instructions ?? null,
+    output: [{ id: `msg_${id}`, type: "message", role: "assistant", status: "completed", content }],
+    incomplete_details: null,
+    error: null,
+    usage: openAiUsage(raw, Math.ceil((text ?? "").length / 4)),
+  };
+}
+
+function openAiError(res, status = 500) {
+  respond(res, status, { error: { message: "Mock server error", type: "server_error", param: null, code: null } });
+}
+
+/** POST /v1/responses: the on-topic check, session notes, and the streamed tutor reply. */
+function handleOpenAi(res, body, raw, failures, n) {
+  const shaped = asMessagesBody(body);
+  const text = userText(shaped);
+  const id = `resp_mock_${n}`;
+  if (String(body.instructions ?? "").startsWith("You check messages that a secondary-school student sends")) {
+    const verdict = guardVerdict(text, failures);
+    if (!verdict) return openAiError(res);
+    return respond(res, 200, openAiResponse(body, raw, { id, text: JSON.stringify({ verdict, reason: `Mock check: ${verdict}.` }) }));
+  }
+  if (String(body.instructions ?? "").startsWith("You write short notes on a tutoring session")) {
+    return respond(res, 200, openAiResponse(body, raw, { id, text: mockSummary(text) }));
+  }
+  if (!body.stream) return openAiError(res, 400);
+  const choice = chooseTutorReply(shaped, failures);
+  if (choice.fail) return openAiError(res);
+  return streamOpenAi(res, body, raw, id, choice.reply, choice.refusal);
+}
+
+/** The Responses API streaming events for one message, sent in small pieces. */
+function streamOpenAi(res, body, raw, id, reply, refusal) {
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  let seq = 0;
+  const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, sequence_number: seq++, ...data })}\n\n`);
+  const final = openAiResponse(body, raw, { id, text: refusal ? "" : reply, refusal });
+  const item = final.output[0];
+  const itemId = item.id;
+  send("response.created", { response: { ...final, status: "in_progress", output: [], usage: null } });
+  send("response.output_item.added", { output_index: 0, item: { ...item, status: "in_progress", content: [] } });
+  const pieces = refusal ? [] : reply.match(/[\s\S]{1,12}/g);
+  if (!refusal) send("response.content_part.added", { item_id: itemId, output_index: 0, content_index: 0, part: { type: "output_text", text: "", annotations: [], logprobs: [] } });
+  let i = 0;
+  const timer = setInterval(() => {
+    if (i < pieces.length) {
+      send("response.output_text.delta", { item_id: itemId, output_index: 0, content_index: 0, delta: pieces[i++], logprobs: [] });
+      return;
+    }
+    clearInterval(timer);
+    if (!refusal) {
+      send("response.output_text.done", { item_id: itemId, output_index: 0, content_index: 0, text: reply, logprobs: [] });
+      send("response.content_part.done", { item_id: itemId, output_index: 0, content_index: 0, part: item.content[0] });
+    }
+    send("response.output_item.done", { output_index: 0, item });
+    send("response.completed", { response: final });
+    res.end();
+  }, 10);
+  res.on("close", () => clearInterval(timer));
 }
 
 export function createMockAnthropic() {
@@ -304,8 +415,15 @@ export function createMockAnthropic() {
           const system = Array.isArray(r.body.system) ? r.body.system[0]?.text : (r.body.system ?? "");
           return system.startsWith("You transcribe pages") || system.startsWith(WORKING_SYSTEM_START);
         };
-        const tutor = requests.filter((r) => r.body.stream && !isOcr(r)).map((r) => ({ system: r.body.system, messages: r.body.messages }));
+        const tutor = requests
+          .filter((r) => r.body.stream && !isOcr(r))
+          .map((r) => (r.api === "openai" ? { system: r.body.instructions, messages: r.body.input, api: "openai" } : { system: r.body.system, messages: r.body.messages }));
         return respond(res, 200, { count: tutor.length, requests: tutor });
+      }
+      if (req.method === "POST" && req.url.startsWith("/v1/responses")) {
+        const body = JSON.parse(raw || "{}");
+        requests.push({ headers: req.headers, body, api: "openai" });
+        return handleOpenAi(res, body, raw, failures, requests.length);
       }
       if (req.method !== "POST" || !req.url.startsWith("/v1/messages")) {
         return respond(res, 404, { type: "error", error: { type: "not_found_error", message: "Not found" } });
@@ -319,18 +437,8 @@ export function createMockAnthropic() {
       const system = Array.isArray(body.system) ? body.system.map((b) => b.text).join("\n") : (body.system ?? "");
       if (system.startsWith("You check messages that a secondary-school student sends")) {
         // On-topic check (S12): verdict chosen by triggers in the student's message.
-        const message = text.match(/<student_message>\n([\s\S]*?)\n<\/student_message>/)?.[1] ?? "";
-        if (message.includes("TRIGGER_GUARD_FAIL") && (failures.get(message) ?? 0) < 3) {
-          failures.set(message, (failures.get(message) ?? 0) + 1);
-          return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
-        }
-        const verdict = message.includes("TRIGGER_OFF_TOPIC")
-          ? "off_topic"
-          : message.includes("TRIGGER_UNSAFE")
-            ? "unsafe"
-            : message.includes("TRIGGER_WELLBEING")
-              ? "wellbeing"
-              : "on_topic";
+        const verdict = guardVerdict(text, failures);
+        if (!verdict) return respond(res, 500, { type: "error", error: { type: "api_error", message: "Mock server error" } });
         return respond(res, 200, {
           id: `msg_mock_guard_${requests.length}`,
           type: "message",

@@ -1,5 +1,6 @@
 "use server";
 
+import { chatAi } from "@/lib/ai/chatAi";
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -112,7 +113,7 @@ export async function reviewMistakesAction(form: FormData): Promise<void> {
   if (sessionMessages(db(), openSession(db(), user.id, topicId).id).length > 0) {
     await rollOver(
       db(),
-      { client: getAnthropic, model: loadEnv().GUARD_MODEL },
+      { complete: chatAi(db()).complete },
       { studentId: user.id, topicId, topicTitle: context.topicTitle, objectives: context.objectives },
     );
   }

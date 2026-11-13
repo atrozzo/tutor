@@ -127,7 +127,7 @@ describe("other students' data", () => {
     const s = openSession(db, sofia.id, cells.id);
     const m = appendMessage(db, sofia.id, cells.id, "user", "Sofia's secret question about mitochondria", { sessionId: s.id });
     recordVerdict(db, m.id, { verdict: "on_topic", reason: "", ms: 1 });
-    await rollOver(db, { client: () => { throw new Error("offline"); }, model: "x" }, {
+    await rollOver(db, { complete: async () => { throw new Error("offline"); } }, {
       studentId: sofia.id,
       topicId: cells.id,
       topicTitle: "Cells",
