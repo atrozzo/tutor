@@ -42,6 +42,14 @@ test("school years are UK Year 7 to Year 11, and the list is readable in dark mo
   expect(colours.bg).toBe("rgb(10, 10, 10)");
   expect(colours.fg).toBe("rgb(237, 237, 237)");
   expect(await year.evaluate((el) => getComputedStyle(el).colorScheme)).toContain("dark");
+
+  // In light mode the same rule gives dark text on a white background.
+  await page.emulateMedia({ colorScheme: "light" });
+  const light = await year.locator("option").nth(1).evaluate((o) => {
+    const s = getComputedStyle(o);
+    return { bg: s.backgroundColor, fg: s.color };
+  });
+  expect(light).toEqual({ bg: "rgb(255, 255, 255)", fg: "rgb(23, 23, 23)" });
 });
 
 test("setup creates the parent and two students and signs the parent in", async ({ page }) => {
