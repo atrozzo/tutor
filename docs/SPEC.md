@@ -107,6 +107,7 @@ Kids' devices (browser) ──Tailscale HTTPS──► Home PC / mini PC (Docker
 - S09 · Topic lesson flow (grounded tutoring) (MVP)
 - S10 · Ask for help any time (MVP)
 - S11 · Conversation history & resume (MVP)
+- S35 · Choose Claude or OpenAI for the tutor chat (Phase 2)
 
 ### E4 Subject Guardrail
 
@@ -656,3 +657,17 @@ As the developer I want structured logs and error tracking so that problems are 
 - [ ] JSON logs with request ID; no message content in error logs
 - [ ] Admin page lists recent errors
 - [ ] Log rotation configured in Docker
+
+### S35 · Choose Claude or OpenAI for the tutor chat
+
+*E3 Tutor Conversation · Phase 2 · area: Tutor · architecture change ADR-10*
+
+As a parent I want to choose Claude or OpenAI (ChatGPT API) for the tutor chat so that I can compare quality and cost on our own material.
+
+_Notes:_ Tutor replies, the on-topic check and session notes switch provider; quizzes, marking, topic planning and OCR stay on Claude for now.
+
+**Acceptance criteria**
+
+- [ ] The parent can switch the chat AI between Claude and OpenAI in the app
+- [ ] Tutor replies, on-topic check and session notes use the chosen provider with the same safety handling
+- [ ] OpenAI usage is logged and costed, counts toward the monthly cap, and the cost per model is shown
