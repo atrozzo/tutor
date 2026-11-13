@@ -236,8 +236,8 @@ export function deleteTopic(db: Db, id: number): void {
   db.transaction((tx) => removeTopicTx(tx, topic));
 }
 
-/** Parent adds a topic of their own at the end, as a draft. */
-export function addTopic(db: Db, subjectId: number, input: TopicInput): Topic {
+/** Parent adds a topic of their own (or from the curriculum catalogue) at the end, as a draft. */
+export function addTopic(db: Db, subjectId: number, input: TopicInput, catalogueRef: string | null = null): Topic {
   const [{ last }] = db
     .select({ last: max(topics.position) })
     .from(topics)
@@ -245,7 +245,7 @@ export function addTopic(db: Db, subjectId: number, input: TopicInput): Topic {
     .all();
   return db
     .insert(topics)
-    .values({ subjectId, position: (last ?? 0) + 1, status: "draft", sourceRefs: [], sourceText: "", ...input })
+    .values({ subjectId, position: (last ?? 0) + 1, status: "draft", sourceRefs: [], sourceText: "", catalogueRef, ...input })
     .returning()
     .get();
 }

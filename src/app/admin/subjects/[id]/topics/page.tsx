@@ -14,6 +14,8 @@ import { getSubject } from "@/lib/subjects";
 import { listWorkingTopics, readableMaterial } from "@/lib/topics/service";
 import { GenerateTopics } from "./GenerateTopics";
 import { AddTopicForm, EditTopicForm } from "./TopicForms";
+import { CatalogueTopics } from "./CatalogueTopics";
+import { catalogueFor, catalogueOfRef, importedRefs } from "@/lib/curriculum";
 
 export default function TopicsPage(props: PageProps<"/admin/subjects/[id]/topics">) {
   return (
@@ -37,6 +39,7 @@ async function Topics({ params }: { params: Promise<{ id: string }> }) {
   const docNames = new Map(listDocuments(db(), subject.id).map((d) => [d.id, d.originalName]));
   const readableFiles = readableMaterial(db(), subject.id).length;
   const running = subject.topicGenStatus === "running";
+  const catalogue = catalogueFor(subject);
 
   return (
     <div className="space-y-6">
@@ -55,9 +58,15 @@ async function Topics({ params }: { params: Promise<{ id: string }> }) {
         </p>
       </header>
 
+      {catalogue && (
+        <CatalogueTopics catalogue={catalogue} subject={subject} imported={importedRefs(db(), subject.id)} open={list.length === 0} />
+      )}
+
       {readableFiles === 0 && !running ? (
         <p className="rounded-lg bg-amber-500/10 px-4 py-3">
-          Upload program material with readable text first. The AI plans the topics from it.
+          {catalogue
+            ? "Or upload program material with readable text, and the AI plans the topics from it."
+            : "Upload program material with readable text first. The AI plans the topics from it."}
         </p>
       ) : (
         <GenerateTopics
@@ -148,7 +157,12 @@ function TopicCard({ topic: t, index, isLast, docNames }: { topic: Topic; index:
         ))}
       </ul>
       <p className="text-xs opacity-70">
-        Source: {sources.length > 0 ? sources.join("; ") : "added by you (no source material)"}
+        Source:{" "}
+        {sources.length > 0
+          ? sources.join("; ")
+          : catalogueOfRef(t.catalogueRef)
+            ? `${catalogueOfRef(t.catalogueRef)!.title} (no uploaded material)`
+            : "added by you (no source material)"}
       </p>
       {t.sourceText && (
         <details className="text-sm">
